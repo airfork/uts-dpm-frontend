@@ -79,6 +79,73 @@ Omitting the fixture load produced the expected missing four rows. Restoring it 
 
 The balance test initially observed +4 instead of zero with the reset omitted. With both actions present it verifies that conversion closes pending records and retains approved ones, while a bulk reset hides approved records and keeps pending work. Assertions reload persisted balances, employment status and record flags. These tests establish legacy behavior. They do not exercise an upgrade, rollback or live database.
 
+## 2 · Shared foundations
+
+The [milestone 2 plan](2026-12-25-03-milestone-2.md) started from Angular `c1a0262` and Spring Boot `b78b3f7`. The tested implementation pair is Angular `ff52299` and Spring Boot `70008a1`. Both are local on `airfork/redesign`. The operational forms remain in place while the redesign components run in the development gallery.
+
+### 2A · Database and service contracts
+
+- Version 1 installs through the same scripts on a blank database and the populated legacy fixture. The upgrade runs in a serialized transaction. Ambiguous legacy days require explicit reconciliation. Three original markers survive as two occupied Eastern dates. A late concurrent insert cannot escape the bridge. Cleanup cannot free a day. A losing concurrent batch rolls back and returns the existing conflict. The compatibility screen identifies missing batch details and can recheck status without replaying a send.
+- The migration preserves balances, relationships and original flags. It captures the submitter identity available at migration and keeps missing historical details unknown. Database triggers protect those facts and advance account, email, event and catalog revisions. The catalog service validates the reviewed group, type and both revisions under lock. Old clients omitting all selection revisions can still choose an active type.
+- Internal decision examples on real PostgreSQL exercise registration, terminal rejection, replay, concurrent decisions, reversal, transaction faults, audit effects and mail intent. A verified owner can recover both pending and completed results without retaining the request ID. Acknowledging a result removes it from the recovery list and retains replay protection. Removing an event or recipient erases private receipt content while reserving the owner's request ID.
+- A committed intent is claimed before provider contact. The dispatcher checks current address revision and event visibility under lock. Changed address, deletion, reset and reversal tests suppress stale mail. Ambiguous provider acceptance stays unconfirmed. A local recording sink received one eligible correction notice.
+
+### 2B · Web and account boundaries
+
+- Tokens bind to an account ID. A legacy token without an ID requires a new sign-in. The session endpoint verifies the current account and permissions, including the forced password path. The five role landings, cross-account changes, API denials, staff My DPMs, admin bookmarks, query navigation, Back and sign-out run against the pair.
+- Unsent manual entries stay in tab memory. Same-account recovery rechecks the catalog and requires a fresh recipient choice because the legacy form uses a label. A late successful response clears only the matching attempt. A lost response leaves a read-only warning. Definite rejection permits edits after verified return. Account changes and loss of entry permission discard private work.
+- The guide and Angular shell share the theme and local font. The development gallery exercises identity lookup, service date, time and signed amounts, notice and decision states, modal focus, ledger selection and responsive paging. Chromium screenshots inspected at 320, 390, 768 and 1280 px showed no document overflow. The light and dark gallery, desktop approvals, compact task and account menus and tablet entry page were checked. The legacy forms still have their original visual treatment. No assistive technology speech testing was performed.
+
+### 2C · Reproduce the pair
+
+Use Java 21, Docker, Node 22.14.0 and the installed Playwright Chromium. Use a separate backend checkout for the launcher because Maven clean removes its control socket. Verification used a temporary copy of the same backend files. See backend `docs/paired.md` and [the browser guide](../../../tests/e2e/README.md). The launcher binds to loopback and owns a disposable PostgreSQL 16 container. A fixed Eastern clock, synthetic identities, schedule double and in-memory mail sink keep this work separate from live operations.
+
+In the backend test checkout run `./paired.sh start` in the foreground. From a second shell in the frontend root set `DPM_PAIR` to the absolute backend test checkout path.
+
+```sh
+"$DPM_PAIR/paired.sh" ready
+"$DPM_PAIR/paired.sh" reset
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" restart
+"$DPM_PAIR/paired.sh" stop
+```
+
+Readiness reports schema 1 and fixture 1. Reset rebuilds the database and rotates credentials. Restart preserves the signing key, data and mailbox. Each connected test uses the local control socket, resets the fixture and blocks external browser traffic. The untouched milestone 1 browser suite passed 28 with three existing skips for field validation, autocomplete and creation. The updated suite passed 48 with zero skips, including all three cases. Lost-response tests let the real POST commit, dropped the reply and verified one pending manual row after restart or an occupied AutoGen day with one POST.
+
+### Verification and review
+
+Backend commands from its implementation root
+
+```sh
+./mvnw test -Dtest=RedesignMigrationTest,SubmissionReceiptTest,DpmServiceTest,AuthControllerTest,UserControllerTest
+./mvnw clean verify
+git diff --cached --check
+```
+
+The focused run passed 50 tests. The full run passed 148 with no skips and met the existing JaCoCo gate. Inspection of the packaged jar found no paired launcher or fixture. The clean install, populated upgrade, interrupted upgrade, rehearsal rollback, restart, rerun and concurrent scenarios used disposable PostgreSQL only. No upgrade has run on a shared or production database.
+
+Frontend commands from its implementation root, in addition to the browser suite above
+
+```sh
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+git diff --cached --check
+```
+
+All passed. 787 Angular tests ran with 70.89% line coverage. The milestone 0 baseline was 76.45%. Browser tests are separate from this percentage. The existing 7.19 kB editor stylesheet still exceeds the 4 kB warning level. No budget was raised. Production excludes the gallery. Both guide themes passed at nine widths, including contrast checks, forced colors, 2× text, embedded and offline use.
+
+Independent plan and implementation reviews led to explicit late-write protection, durable request reservations, current-account checks during password setup, mutually exclusive legacy decisions, draft isolation and dismissal of editor confirmations on Back. Real HTTP checks also found a servlet error dispatch changing 403 into 401. The suite now asserts the distinction. Delayed directory data, lost and late replies and definite rejection during session interruption have regression coverage.
+
 ## Next dependency
 
-Prepare the [milestone 2 plans](2026-12-25-redesign-implementation.md#2--build-the-common-behavior-before-switching-screens) against the paired commits above. Review migration and request guarantees before changing persistence. Build the shared Angular controls and a separate local service harness with a controlled clock, mail sink and fake schedule provider. The full connected browser suite depends on that harness. Keep existing operational routes working until a workflow can be switched as a whole.
+Prepare [milestone 3](2026-12-25-redesign-implementation.md#3--first-connected-workflow) against this pair. Start with two Alex Kim accounts and an overnight shift. Connect the ID-based controls, revision checks and receipt service to the real manual submission, decision, notification and personal history routes. Derive the owner from the verified session. Demonstrate one event, one balance effect and one eligible notice after a lost reply, reload and service restart.
+
+**Integration boundary.** The receipt and outbox are tested service contracts. The legacy manual endpoint still uses a name, has no request ID and cannot recover a lost response automatically after a full reload. Its in-tab warning and the paired approval lookup are interim safeguards. The legacy approval endpoint still uses the previous mail path. The new daily reservation does not reconstruct a committed AutoGen batch. Immutable batch review and employee links belong to milestone 5. Production migration, release, live providers and owner visibility remain outside this work.

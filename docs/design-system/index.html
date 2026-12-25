@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UTS DPM · Design system</title>
+    <link rel="stylesheet" href="system.css" />
+    <link rel="stylesheet" href="guide.css" />
+  </head>
+  <body style="margin: 0">
+    <div class="uts" data-theme="light">
+      <header class="mast">
+        <div class="wrap">
+          <div class="brand">UTS DPM <span>Design system</span></div>
+          <div class="pages" role="group" aria-label="Examples">
+            <button aria-pressed="true" aria-controls="fields">Fields</button>
+            <button aria-pressed="false" aria-controls="lists">Lists</button>
+            <button aria-pressed="false" aria-controls="decisions">Decisions</button>
+            <button aria-pressed="false" aria-controls="styles">Styles</button>
+          </div>
+          <button id="theme" aria-label="Use dark theme"></button>
+        </div>
+      </header>
+      <main class="wrap">
+        <section id="fields" aria-label="Fields">
+          <div class="example group between">
+            <h1>New DPM</h1>
+            <div class="modes" role="group" aria-label="Field examples">
+              <button aria-pressed="true">Empty</button><button aria-pressed="false">Filled</button
+              ><button aria-pressed="false">Errors</button>
+            </div>
+          </div>
+          <div id="receipt" role="status" class="notice"></div>
+          <form id="entry" class="stack" autocomplete="off" novalidate>
+            <div id="choices"></div>
+            <div id="shift"></div>
+            <div>
+              <div class="group between">
+                <label for="notes">Notes <small>(optional)</small></label
+                ><small class="numbers" id="count">0 / 250</small>
+              </div>
+              <textarea
+                class="control"
+                id="notes"
+                rows="3"
+                maxlength="250"
+                aria-describedby="notesHint count"
+                placeholder="e.g. Missed the turn at the hospital stop."
+              ></textarea>
+              <small id="notesHint"
+                >Drivers see these notes after approval. Exports include them.</small
+              >
+            </div>
+            <div class="group between">
+              <button type="button" class="action" id="clear" disabled>Clear draft</button>
+              <button class="action primary" id="send" type="submit">Send for review</button>
+            </div>
+          </form>
+          <details class="guide">
+            <summary>Field rules</summary>
+            <p>
+              Give driver and type lookups 52px. Standard fields and actions share a 46px minimum.
+              Notes stay at three lines with a visible limit.
+            </p>
+            <p>
+              Examples disappear on entry. Change reopens a choice. Editing clears the saved
+              selection. Try Alex Kim and use the arrow keys to pick the correct driver.
+            </p>
+          </details>
+        </section>
+        <section id="lists" hidden aria-label="Lists">
+          <div class="example group between">
+            <h1 id="listTitle">My DPMs</h1>
+            <div class="modes" role="group" aria-label="List examples">
+              <button aria-pressed="true">History</button
+              ><button aria-pressed="false">Empty history</button
+              ><button aria-pressed="false">AutoGen</button>
+            </div>
+          </div>
+          <div id="history">
+            <div class="group between">
+              <p class="muted" id="historyPeriod">Approved DPMs entered in the last 6 months</p>
+              <button
+                id="balance"
+                class="action numbers"
+                aria-controls="breakdown"
+                aria-expanded="false"
+              >
+                Current balance &nbsp; +4 pts
+              </button>
+            </div>
+            <p id="breakdown" class="notice" hidden>
+              Approvals, reversals, manual adjustments and resets can all change your balance.
+              Pending DPMs have no effect until approved.
+            </p>
+            <div id="emptyHistory" class="summary" hidden>
+              <h2>No recent approved DPMs</h2>
+              <p>
+                There’s nothing to show from the last 6 months. Your balance can include older DPMs.
+              </p>
+              <p class="muted">Questions about your balance? Contact Jordan Chen, your manager.</p>
+            </div>
+            <div class="ledger headings" aria-hidden="true">
+              <span>Shift date</span><span>DPM type</span><span>Block</span><span>Points</span>
+            </div>
+            <div id="rows"></div>
+            <div class="group between pager">
+              <small id="range" role="status"></small>
+              <div class="group">
+                <select class="control page-size" id="size" aria-label="Rows per page">
+                  <option value="10">10 rows</option>
+                  <option value="25">25 rows</option>
+                  <option value="50">50 rows</option>
+                </select>
+                <button class="action icon outline" id="prev" aria-label="Previous page"></button
+                ><button class="action icon outline" id="next" aria-label="Next page"></button>
+              </div>
+            </div>
+          </div>
+          <div id="batch" hidden>
+            <p>WhenToWork shifts · Dec 14, 2026 ET</p>
+            <p class="muted numbers" id="batchCounts"></p>
+            <div class="scroll" role="region" aria-label="AutoGen preview" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Block</th>
+                    <th>Time</th>
+                    <th>Driver</th>
+                    <th>DPM type</th>
+                    <th>Suggested</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <details class="guide">
+            <summary>List rules</summary>
+            <p>
+              Page the directory and individual histories. Keep the current balance independent of
+              the page. Expand a row in place to read its notes.
+            </p>
+            <p>
+              AutoGen is one daily decision. Keep the batch together, with a fixed header on wide
+              screens and ordinary page scrolling on phones. Show each numeric suggestion, including
+              zero. Unavailable amounts block submission. This example shows the preview table only.
+            </p>
+          </details>
+        </section>
+        <section id="decisions" hidden aria-label="Decisions">
+          <div class="example group between">
+            <h1>Decisions</h1>
+            <div class="modes" role="group" aria-label="Decision examples">
+              <button aria-pressed="true">Approval</button
+              ><button aria-pressed="false">Missing receipt</button
+              ><button aria-pressed="false">Reset</button>
+            </div>
+          </div>
+          <div id="decision" class="stack"></div>
+          <details class="guide">
+            <summary>Decision rules</summary>
+            <p>
+              Approve the suggested points in one step. Confirm an adjustment or denial with its
+              balance impact. Keep labels on actions that affect points.
+            </p>
+            <p>
+              Lock only the unconfirmed submission until its status is known. Other work can
+              continue. Show the exact scope of a reset before asking for confirmation.
+            </p>
+          </details>
+        </section>
+        <section id="styles" hidden aria-label="Styles">
+          <div class="example group between">
+            <h1>Styles</h1>
+            <span id="themeName" class="muted">Light theme</span>
+          </div>
+          <div id="palette"></div>
+          <h2>Source Sans 3</h2>
+          <div id="typeScale"></div>
+          <h2>Spacing</h2>
+          <div id="spacing"></div>
+          <p class="muted">
+            Keep short gaps inside a control. Use 16px between related fields and 24px between
+            groups.
+          </p>
+        </section>
+      </main>
+      <footer class="wrap muted">Isolated examples · Fictional data · No changes are saved</footer>
+    </div>
+    <script src="guide.js"></script>
+  </body>
+</html>

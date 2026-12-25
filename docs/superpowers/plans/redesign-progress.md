@@ -1,6 +1,6 @@
 # Redesign implementation progress
 
-Both repositories use local `airfork/redesign` worktrees. The implementation plan and frozen design references were carried forward in frontend `9f6d171`. Keep the [workflow specification](../../WORKFLOWS.md), [program plan](2026-12-25-redesign-implementation.md) and [release scenarios](../../HANDOFF.md#acceptance-scenarios) together. No merge, push, production operation or live delivery belongs to these packages.
+Both repositories use local `airfork/redesign` worktrees. The implementation plan and frozen design references were carried forward in frontend `9f6d171`. Keep the [workflow specification](../../WORKFLOWS.md), [program plan](2026-12-25-redesign-implementation.md) and [release scenarios](../../HANDOFF.md#acceptance-scenarios) together. Publication is limited to the two `airfork/redesign` branches. Keep preview PRs, merges, deployments, production migrations and live delivery separate.
 
 ## 0 · Baseline verified
 
@@ -144,8 +144,71 @@ All passed. 787 Angular tests ran with 70.89% line coverage. The milestone 0 bas
 
 Independent plan and implementation reviews led to explicit late-write protection, durable request reservations, current-account checks during password setup, mutually exclusive legacy decisions, draft isolation and dismissal of editor confirmations on Back. Real HTTP checks also found a servlet error dispatch changing 403 into 401. The suite now asserts the distinction. Delayed directory data, lost and late replies and definite rejection during session interruption have regression coverage.
 
+## 3 · First connected workflow
+
+The [connected workflow plan](2026-12-25-04-connected-workflow.md) started at frontend `01efee9` and backend `70008a1`. The tested code pair is Angular `3ba3fc5` and Spring Boot `58091fd`. Use both redesign branches together. The paired environment now requires schema 2 and fixture 2.
+
+### What changed
+
+- Entry resolves people by ID, revalidates catalog revisions and requires a deliberate type selection. Undo, warnings and recovery preserve the intended shift. Retrying a lost cancellation cannot submit a DPM. A competing request needs separate review.
+- The server records the author, type and group labels. Earlier events retain the labels available at migration and unknown suggestions remain unknown. A regression test reproduced a rename changing the displayed event, then verified original labels in compatibility views and the existing spreadsheet mapper.
+- Managers see the oldest submissions in their current roster. Admins can narrow the whole queue to their reports. Search runs before pagination. Decisions verify the event, balance and history cutoff at commit. A changed amount or denial requires confirmation. Recovered registrations require review before retry, including after another tab registered the opposite action.
+- The queue refreshes every minute while visible. Selecting a record or using Forward rechecks scope before exposing details. Refresh also checks outstanding receipts. Browser tests reassigned a synthetic driver through the admin API and verified the previous manager lost the detail link and the private receipt.
+- Balance and recent history load independently. An authorized email link opens the exact event even beyond page one. History uses an inclusive six-calendar-month Eastern cutoff on entry time. Older approvals link to the balance. The queue shortcut uses seven days without implying a deadline. A second date appears on the history row for entry more than one Eastern calendar day after the shift, allowing routine overnight submissions.
+- The old manual POST and decision PATCH are retired. Read compatibility remains. Pending records in the admin profile link to the review queue. Admin-only reversal belongs to 4C. AutoGen retains its earlier identity handling until milestone 5.
+
+### Verification
+
+The overnight case selected the second Alex Kim, account 10, entered 2315–0130, lost the committed submission response, restarted Spring and reloaded. It found one pending event, zero effects and zero accepted notices. The assigned manager approved +2. After a second lost reply, restart and reload, the database and local mailbox showed **one event, one decision effect and one accepted approval**. Only account 10 received mail. HTML and plain text omitted the note. Login through the link opened the matching event with the note and a +2 balance. A separate denial produced no mail. Twelve additional equal-time submissions exercised ordering, filters and automatic selection after a decision.
+
+Run in the backend implementation root with Java 21 and Docker.
+
+```sh
+./mvnw test -Dtest=UserDpmServiceTest,DpmControllerTest,SubmissionReceiptTest
+./mvnw clean verify
+python3 - <<'PY'
+import glob,zipfile
+assert not [n for n in zipfile.ZipFile(glob.glob("target/*.jar")[0]).namelist() if 'paired' in n.lower()]
+PY
+git diff --cached --check
+git diff --check 70008a1..HEAD
+```
+
+40 focused tests and 173 total passed with zero skips. JaCoCo met its configured thresholds. The release jar contained no paired files. Migration tests used fresh and populated disposable databases, including a version 1 receipt surviving the upgrade. No shared database was touched.
+
+Run in the Angular implementation root on Node 22.14.0.
+
+```sh
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+git diff --cached --check
+git diff --check 01efee9..HEAD
+```
+
+751 Angular tests passed with 74.65% line coverage. Tests for retired forms were replaced. The existing editor stylesheet warning remains at 7.19 kB against 4 kB. Budgets are unchanged. The build excludes the gallery. Guide checks and the font license comparison passed. Inspected Chromium at 320, 768 and 1280 px across light and dark appearances. A 320 px regression checks that field backgrounds change with text during theme switching. No screen reader speech or physical device testing was performed.
+
+Follow the separate backend checkout instructions in 2C above. Run `./paired.sh start` there. Use the backend test checkout as DPM_PAIR from the frontend root.
+
+```sh
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- tests/e2e/dpm-creation.spec.ts tests/e2e/decision-recovery.spec.ts --workers=1
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+12 focused cases and 58 total passed. The full run had zero retries and zero skips. The disposable launcher was stopped after verification.
+
 ## Next dependency
 
-Prepare [milestone 3](2026-12-25-redesign-implementation.md#3--first-connected-workflow) against this pair. Start with two Alex Kim accounts and an overnight shift. Connect the ID-based controls, revision checks and receipt service to the real manual submission, decision, notification and personal history routes. Derive the owner from the verified session. Demonstrate one event, one balance effect and one eligible notice after a lost reply, reload and service restart.
+Prepare [4A · Setup, reset and mail](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Prove that requesting a reset leaves the current password usable and that only one save can consume a link. Continue with the roster and read-only history before adjustments, reversal and administrative jobs.
 
-**Integration boundary.** The receipt and outbox are tested service contracts. The legacy manual endpoint still uses a name, has no request ID and cannot recover a lost response automatically after a full reload. Its in-tab warning and the paired approval lookup are interim safeguards. The legacy approval endpoint still uses the previous mail path. The new daily reservation does not reconstruct a committed AutoGen batch. Immutable batch review and employee links belong to milestone 5. Production migration, release, live providers and owner visibility remain outside this work.
+**Release boundary.** Coordinate the schema upgrade and frontend/backend cutover. Before release configure `APP_EMAIL_SUPPORT` with a staffed address for approvals without a usable manager contact. Without a contact the outbox holds delivery as unconfirmed. Reconcile uncertain deliveries before any resend. Only the local recording transport was used. No production migration, live provider delivery, preview, merge or deployment was performed.

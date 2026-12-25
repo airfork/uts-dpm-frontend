@@ -37,7 +37,7 @@
             ],
             "styles": [
               "src/styles.css",
-              "docs/design-system/theme.css",
+              "docs/design-system/system.css",
               {
                 "input": "node_modules/primeicons/primeicons.css",
                 "bundleName": "prime-icons",
@@ -134,7 +134,7 @@
             ],
             "styles": [
               "src/styles.css",
-              "docs/design-system/theme.css",
+              "docs/design-system/system.css",
               {
                 "input": "node_modules/primeicons/primeicons.css",
                 "bundleName": "prime-icons",

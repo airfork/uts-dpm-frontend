@@ -133,51 +133,6 @@ describe('DpmService', () => {
     });
   });
 
-  describe('create', () => {
-    it('should send POST request with DPM data', () => {
-      const newDpm = {
-        driver: 'John Doe',
-        date: '2024-01-15',
-        type: 1,
-        block: 'A1',
-        location: 'Main Station',
-        startTime: '08:00',
-        endTime: '16:00',
-        notes: 'Good work',
-      };
-
-      service.create(newDpm).subscribe();
-
-      const req = httpMock.expectOne(BASE_URL);
-      expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual(newDpm);
-      req.flush(null);
-    });
-
-    it('should call error service on failure', () => {
-      const newDpm = {
-        driver: 'John Doe',
-        date: '2024-01-15',
-        type: 1,
-        block: 'A1',
-        location: 'Main Station',
-        startTime: '08:00',
-        endTime: '16:00',
-      };
-
-      service.create(newDpm).subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain('create the DPM');
-          expect(errorServiceSpy.errorResponse).toHaveBeenCalled();
-        },
-      });
-
-      const req = httpMock.expectOne(BASE_URL);
-      req.flush({ message: 'Validation error' }, { status: 400, statusText: 'Bad Request' });
-    });
-  });
-
   describe('getAllForUser', () => {
     it('should fetch paginated DPMs for a user', () => {
       const userId = '123';

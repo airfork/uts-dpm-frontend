@@ -8,8 +8,9 @@
       [attr.aria-describedby]="prefix + 'unavailable-message'"
       (click)="dismissMissing()"
     >
-      Back to records
+      {{ backLabel() }}
     </button>
+    <ng-content />
   </div>
 }
 @if (records().length) {
@@ -35,21 +36,36 @@
         ', Block ' +
         row.block +
         ', ' +
-        amount
+        amount +
+        (row.enteredDate ? ', Entered ' + row.enteredDate : '')
       "
       (focus)="remember(row.id)"
-      (click)="selectedId.set(expanded ? null : row.id)"
+      (click)="selectedIdChange.emit(expanded ? null : row.id)"
     >
-      <time>{{ row.shiftDate }}</time>
-      <span class="name"
-        >{{ row.name }} <small>{{ row.reference }}</small></span
-      >
+      <time><span class="shift-label">Shift date</span>{{ row.shiftDate }}</time>
+      <span class="name">
+        {{ row.name }} <small>{{ row.reference }}</small>
+        @if (row.enteredDate) {
+          <small>Entered {{ row.enteredDate }}</small>
+        }
+      </span>
       <span>{{ row.block }}</span>
       <span class="amount">{{ amount }}</span>
       <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
     </button>
     <div class="extra" [id]="prefix + row.id" [hidden]="!expanded">
       @if (expanded) {
+        @if (row.facts?.length) {
+          <dl class="facts numbers">
+            @for (fact of row.facts; track fact.label) {
+              <div>
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              </div>
+            }
+          </dl>
+          <div class="notes-label">Notes</div>
+        }
         <p>{{ row.notes || 'No notes.' }}</p>
       }
     </div>
@@ -90,6 +106,6 @@
       </button>
     </div>
   </div>
-} @else if (!missing()) {
+} @else if (!missing() && emptyMessage()) {
   <p role="status">{{ emptyMessage() }}</p>
 }

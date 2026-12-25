@@ -1,303 +1,304 @@
-import { computed, effect, untracked, Component, input, signal, inject } from '@angular/core';
-import { AbstractControl, FormGroup, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
-import { DpmService } from '../../services/dpm.service';
-import { NotificationService } from '../../services/notification.service';
-import { FormatService } from '../../services/format.service';
-import PostDpmDto from '../../models/post-dpm-dto';
-import UsernameDto from '../../models/username-dto';
-import { first } from 'rxjs';
-import { DPMGroup } from '../../models/dpm-type';
-import { AuthService, DpmDraft } from '../../services/auth.service';
-import { ApiError } from '../../services/error.service';
-import { AutocompleteComponent } from '../../ui/autocomplete/autocomplete.component';
-import { AutocompleteCompleteEvent } from '../../ui/autocomplete/autocomplete.types';
-import { DatePickerComponent } from '../../ui/date-picker/date-picker.component';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ReactiveFormsModule } from '@angular/forms';
+import { interval, Observable } from 'rxjs';
+import { ManualReceipt, sameInput, sameShift, Submission } from '../../models/manual';
+import { AuthService } from '../../services/auth.service';
+import { ManualService } from '../../services/manual.service';
+import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
+import { IdentityLookupComponent } from '../../ui/autocomplete/identity-lookup.component';
 import { ButtonComponent } from '../../ui/button/button.component';
-
-type startEndTime = 'Start Time' | 'End Time';
+import { FormFieldComponent } from '../../ui/form-field/form-field.component';
+import { NoticeComponent } from '../../ui/notice/notice.component';
+import { ServiceDateComponent } from '../../ui/service-date/service-date.component';
+import { displayDay } from '../../ui/service-date/service-day';
+import { ManualDraft } from './manual-draft';
 
 @Component({
   selector: 'app-new-dpm',
   templateUrl: './new-dpm.component.html',
-  imports: [ReactiveFormsModule, AutocompleteComponent, DatePickerComponent, ButtonComponent],
+  styleUrl: './new-dpm.component.css',
+  providers: [ManualDraft],
+  imports: [
+    ReactiveFormsModule,
+    IdentityLookupComponent,
+    ButtonComponent,
+    FormFieldComponent,
+    NoticeComponent,
+    ServiceDateComponent,
+    SignedPointsPipe,
+  ],
+  host: {
+    '(window:focus)': 'draft.advanceDay()',
+    '(document:visibilitychange)': 'draft.advanceDay()',
+    '(keydown.enter)': 'guardRepeat($event)',
+  },
 })
 export class NewDpmComponent {
-  private dpmService = inject(DpmService);
-  private notificationService = inject(NotificationService);
-  private formatService = inject(FormatService);
-
-  homeFormGroup = input.required<FormGroup>();
-  driverNames = input.required<UsernameDto[]>();
-  private query = signal('');
-  autocompleteResults = computed(() => {
-    const query = this.query().toLowerCase();
-    return this.driverNames()
-      .filter((user) => user.name.toLowerCase().includes(query))
-      .map((user) => user.name);
-  });
-  dpmGroups = input.required<DPMGroup[]>();
-  isGroupsLoaded = input.required<boolean>();
-
   private auth = inject(AuthService);
-  private attempt = signal<DpmDraft['attempt']>(this.auth.draft?.attempt);
-  sending = () => this.attempt()?.() === 'sending';
-  uncertain = () => this.attempt()?.() === 'uncertain';
+  private owner = this.auth.userData.accountId;
+  private service = inject(ManualService);
+  private destroyRef = inject(DestroyRef);
+  private injector = inject(Injector);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly draft = inject(ManualDraft);
+  readonly displayDay = displayDay;
+  readonly receipts = signal<Submission[]>(this.auth.taskState<Submission[]>('entry') ?? []);
+  readonly selected = signal<Submission | undefined>(undefined);
+  readonly loading = signal(false);
+  readonly loadFailed = signal(false);
+  readonly busy = signal('');
+  readonly error = signal('');
 
   constructor() {
-    // A response from a retired session can never prove this attempt failed.
-    if (this.sending()) this.attempt()?.set('uncertain');
-    effect(() => {
-      const state = this.attempt()?.();
-      if (state === 'succeeded') untracked(() => this.resetForm());
-      if (state === 'rejected') {
-        this.attempt.set(undefined);
-        this.homeFormGroup().controls['name'].setValue('');
-      }
-    });
+    this.draft.load();
+    this.recover();
+    interval(1000)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.draft.advanceDay());
   }
 
-  search(event: AutocompleteCompleteEvent) {
-    this.query.set(event.query);
+  guardRepeat(event: Event) {
+    if (event instanceof KeyboardEvent && event.repeat) event.preventDefault();
   }
 
-  getInputBorderClass(control: AbstractControl | null): string {
-    if (control == null) {
-      return 'border-neutral-200 dark:border-neutral-600 focus:border-primary-500 focus:ring-primary-500/20';
-    }
-
-    if (this.hasErrors(control)) {
-      return 'border-error-500 focus:border-error-500 focus:ring-error-500/20';
-    }
-    // Show success state if control is valid and has a value (covers pre-filled defaults like date)
-    if ((control.dirty || control.touched || control.value) && control.valid) {
-      return 'border-success-500 focus:border-success-500 focus:ring-success-500/20';
-    }
-    return 'border-neutral-200 dark:border-neutral-600 focus:border-primary-500 focus:ring-primary-500/20';
-  }
-
-  setStatusClass(control: AbstractControl | null, isInput = true): string {
-    if (control == null) return 'text-base-content';
-    const prefix = isInput ? 'border-' : 'text-';
-
-    if (this.hasErrors(control)) return prefix + 'error-600';
-    // Show success state if control is valid and has a value (covers pre-filled defaults)
-    if ((control.dirty || control.touched || control.value) && control.valid)
-      return prefix + 'success-600';
-    return prefix === 'text-' ? 'text-base-content' : 'border-neutral-200 dark:border-neutral-700';
-  }
-
-  canSubmit() {
-    return (
-      !this.attempt() &&
-      this.isGroupsLoaded() &&
-      this.homeFormGroup().valid &&
-      this.driverNames().filter((user) => user.name === this.name?.value).length === 1 &&
-      this.dpmGroups().some((group) =>
-        group.dpms.some(
-          (type) => Number(type.id) === Number(this.homeFormGroup().get('type')?.value)
-        )
-      )
-    );
-  }
-
-  onSubmit() {
-    if (!this.canSubmit()) return;
-    const account = this.auth.userData.accountId;
-    const attempt: NonNullable<DpmDraft['attempt']> = signal('sending');
-    this.attempt.set(attempt);
-    this.auth.saveDraft(account, { ...this.homeFormGroup().getRawValue(), attempt });
-    this.dpmService
-      .create(this.formGroupToDto())
-      .pipe(first())
+  recover() {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.service
+      .outstanding()
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
-          // The user can leave while the request is in flight. Clear only this attempt.
-          if (this.auth.draft?.attempt === attempt) this.auth.saveDraft(account);
-          attempt.set('succeeded');
-          this.notificationService.showSuccess('DPM Created', 'Success');
+        next: (rows) => {
+          // Missing from the outstanding list never rules out a late registration.
+          const unseen = this.receipts().filter(
+            (local) => !rows.some((r) => r.requestId === local.requestId)
+          );
+          // The service returns oldest first. Lead with the latest unresolved
+          // work and never replace it with a cancelled draft from another send.
+          const current = [
+            ...unseen,
+            ...rows.reverse().map((row) =>
+              this.reconcile(
+                row,
+                this.receipts().find((local) => local.requestId === row.requestId)
+              )
+            ),
+          ];
+          this.receipts.set(current);
+          this.remember();
+          this.loading.set(false);
+          if (!this.auth.draft && this.receipts().length) {
+            const receipt = current.find((r) => r.status !== 'REJECTED') ?? current[0];
+            if (receipt.status === 'REJECTED') this.editRejected(receipt);
+            else this.selected.set(receipt);
+          }
         },
-        error: (error: unknown) => {
-          const rejected = error instanceof ApiError && error.kind !== 'unconfirmed';
-          if (rejected && this.auth.draft?.attempt === attempt)
-            this.auth.saveDraft(account, { ...this.auth.draft, name: '', attempt: undefined });
-          attempt.set(rejected ? 'rejected' : 'uncertain');
+        error: () => {
+          this.loading.set(false);
+          this.loadFailed.set(true);
+          if (!this.auth.draft) this.selected.set(this.receipts()[0]);
         },
       });
   }
 
-  resetForm() {
-    if (this.sending()) return;
+  // A status read can confirm the cancellation or a prior send. An
+  // unresolved registration must never turn a lost cancel into a send.
+  private reconcile(row: ManualReceipt, local?: Submission): Submission {
+    if (!local) return row;
+    if (!sameInput(local.input, row.input)) return local;
+    if (local.cancelling && !['APPLIED', 'REJECTED'].includes(row.status)) return local;
+    return row;
+  }
+
+  title(row: Submission) {
+    switch (row.status) {
+      case 'APPLIED':
+        return 'Sent for review';
+      case 'DUPLICATE':
+        return 'Possible duplicate';
+      case 'REGISTERED':
+        return 'Submission ready to continue';
+      case 'REJECTED':
+        return 'DPM not sent';
+      case 'UNCONFIRMED':
+        return row.cancelling ? 'Cancellation unconfirmed' : 'Submission unconfirmed';
+    }
+  }
+
+  // Only unconfirmed attempts need a private in-tab fallback. The server owns
+  // all confirmed outcomes and keeps them until explicit acknowledgement.
+  private remember() {
+    const pending = this.receipts().filter((r) => r.status === 'UNCONFIRMED');
+    this.auth.rememberTask(
+      'entry',
+      this.owner,
+      pending.length ? pending : undefined,
+      !!pending.length
+    );
+  }
+
+  private focus(selector: string) {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  open(receipt?: Submission) {
+    if (this.busy()) return;
+    this.error.set('');
+    this.selected.set(receipt);
+    this.focus(receipt ? 'h2' : '#driver-choice:not([hidden]), #driver');
+  }
+
+  submit() {
     if (
-      this.uncertain() &&
-      !window.confirm(
-        'Clear this form? The DPM may already exist. Check with a manager before recording it again.'
-      )
+      this.busy() ||
+      this.selected() ||
+      this.loading() ||
+      this.draft.loading() ||
+      this.draft.failed()
     )
       return;
-    this.attempt.set(undefined);
-    const groups = this.dpmGroups();
-    this.homeFormGroup().reset({
-      dpmDate: new Date(),
-      type: groups[0]?.dpms[0]?.id ?? null,
+    const submission = this.draft.freeze();
+    if (!submission) {
+      this.draft.form.markAllAsTouched();
+      this.focus('form [aria-invalid=true]');
+      return;
+    }
+    const match = this.receipts().find(
+      (r) => r.status !== 'REJECTED' && sameShift(r.input, submission.input)
+    );
+    if (match) {
+      this.open(match);
+      return;
+    }
+    this.draft.reset();
+    this.open(submission);
+    this.send(submission, this.service.submit(submission));
+  }
+
+  retry(row: Submission) {
+    if (!row.cancelling) this.send(row, this.service.submit(row));
+  }
+
+  check(row: Submission) {
+    this.send(row, this.service.check(row.requestId), 'Checking status…');
+  }
+
+  continue(row: Submission) {
+    this.send(row, this.service.execute(row.requestId, row.status === 'DUPLICATE'));
+  }
+
+  cancel(row: Submission) {
+    this.send(row, this.service.cancel(row.requestId), 'Cancelling submission…', true);
+  }
+
+  private replace(id: string, receipt?: Submission) {
+    this.receipts.update((rows) => [
+      ...(receipt ? [receipt] : []),
+      ...rows.filter((r) => r.requestId !== id && r.requestId !== receipt?.requestId),
+    ]);
+    this.remember();
+  }
+
+  private send(
+    row: Submission,
+    request: Observable<ManualReceipt>,
+    label = 'Sending for review…',
+    cancelling = row.cancelling
+  ) {
+    if (this.busy() || row !== this.selected()) return;
+    this.busy.set(label);
+    this.error.set('');
+    const frozen: Submission = { ...row, status: 'UNCONFIRMED', cancelling };
+    this.replace(row.requestId, frozen);
+    this.selected.set(frozen);
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (result) => {
+        this.busy.set('');
+        if (!sameShift(result.input, row.input)) {
+          this.error.set('Couldn’t verify the result. Check status again.');
+          return;
+        }
+        if (result.requestId === row.requestId) {
+          const resolved = this.reconcile(result, frozen);
+          if (resolved === frozen) {
+            this.error.set('Couldn’t verify the result. Check status again.');
+            return;
+          }
+        } else {
+          // This response describes a competing request. Never substitute its
+          // payload for our draft or execute it on the strength of this click.
+          if (!this.auth.draft) this.draft.restoreFrom(row.input);
+        }
+        this.replace(row.requestId, result);
+        if (result.status === 'REJECTED' && !this.auth.draft) this.editRejected(result);
+        else this.open(result);
+      },
+      error: () => {
+        this.busy.set('');
+        this.error.set('Couldn’t verify the result. Check status again.');
+        this.focus('h2');
+      },
     });
-    // Remove focus from button to clear focus ring
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
+  }
+
+  rejection(row: Submission) {
+    switch (row.reason) {
+      case 'STALE_TYPE':
+        return 'The DPM type changed. Choose a type again.';
+      case 'UNAVAILABLE_RECIPIENT':
+        return 'The driver is unavailable. Choose a driver again.';
+      case 'CANCELLED':
+        return 'Submission cancelled.';
+      default:
+        return 'The DPM wasn’t sent. Review the details before sending again.';
     }
   }
 
-  getStartTimeValidationMessages(): string {
-    if (!this.hasErrors(this.startTime)) return '';
-
-    return this.getTimeValidationMessages(
-      'Start Time',
-      this.startTime?.errors,
-      this.startTime?.value?.toString()
-    );
-  }
-
-  getEndTimeValidationMessages(): string {
-    if (!this.hasErrors(this.endTime)) return '';
-
-    return this.getTimeValidationMessages(
-      'End Time',
-      this.endTime?.errors,
-      this.endTime?.value?.toString()
-    );
-  }
-
-  getDpmDateValidationMessages(): string {
-    if (!this.hasErrors(this.dpmDate)) return '';
-
-    if (this.dpmDate?.errors?.['required']) {
-      return 'Date is required';
-    }
-
-    return '';
-  }
-
-  getNameValidationMessages(): string {
-    if (!this.hasErrors(this.name)) return '';
-
-    if (this.name?.errors?.['required']) {
-      return 'Name is required';
-    }
-
-    return '';
-  }
-
-  getBlockValidationMessages(): string {
-    if (!this.hasErrors(this.block)) return '';
-
-    if (this.block?.errors?.['required']) {
-      return 'Block is required';
-    }
-
-    if (this.block?.errors?.['maxlength']) {
-      return 'Block cannot be longer than 5 characters';
-    }
-
-    return '';
-  }
-
-  getLocationValidationMessages(): string {
-    if (!this.hasErrors(this.location)) return '';
-
-    if (this.location?.errors?.['required']) {
-      return 'Location is required';
-    }
-
-    if (this.location?.errors?.['maxlength']) {
-      return 'Location cannot be longer than 5 characters';
-    }
-
-    return '';
-  }
-
-  hasErrors(control: AbstractControl | null): boolean {
-    if (!control) return false;
-    return control.invalid && (control.dirty || control.touched);
-  }
-
-  get dpmDate() {
-    return this.homeFormGroup().get('dpmDate');
-  }
-
-  get startTime() {
-    return this.homeFormGroup().get('startTime');
-  }
-
-  get endTime() {
-    return this.homeFormGroup().get('endTime');
-  }
-
-  get name() {
-    return this.homeFormGroup().get('name');
-  }
-
-  get block() {
-    return this.homeFormGroup().get('block');
-  }
-
-  get location() {
-    return this.homeFormGroup().get('location');
-  }
-
-  get format() {
-    return this.formatService;
-  }
-
-  formatPoints(points: number): string {
-    let strPoints: string;
-    if (points > 0) {
-      strPoints = `+${points}`;
-    } else {
-      strPoints = points.toString();
-    }
-
-    const pointLabel = Math.abs(points) > 1 ? 'Points' : 'Point';
-    return `(${strPoints} ${pointLabel})`;
-  }
-
-  private getTimeValidationMessages(
-    title: startEndTime,
-    errors: ValidationErrors | null | undefined,
-    value: string | undefined
-  ): string {
-    if (errors?.['required']) {
-      return `${title} is required`;
-    }
-
-    if (errors?.['minlength'] || errors?.['maxlength']) {
-      return `${title} must be 4 digits`;
-    }
-
-    if (errors?.['pattern']) {
-      if (value) {
-        return `'${value}' is not a valid time`;
+  editRejected(row: Submission) {
+    if (this.auth.draft || this.busy()) return;
+    this.selected.set(undefined);
+    const typeChanged = row.reason === 'STALE_TYPE';
+    this.draft.restoreFrom(
+      {
+        ...row.input,
+        typeId: typeChanged ? null : row.input.typeId,
+        recipientId: row.reason === 'UNAVAILABLE_RECIPIENT' ? null : row.input.recipientId,
+      },
+      () => {
+        this.draft.notice.set('');
+        this.focus(typeChanged ? '#type' : '#driver-choice:not([hidden]), #driver');
       }
-      return 'Invalid time';
-    }
-
-    return 'Unknown validation error';
+    );
   }
 
-  private formGroupToDto(): PostDpmDto {
-    const values = this.homeFormGroup().value;
-    const dto: PostDpmDto = {
-      driver: values.name!,
-      block: values.block!,
-      date: this.formatService.dpmDate(values.dpmDate!),
-      type: values.type!,
-      location: values.location!,
-      startTime: values.startTime!,
-      endTime: values.endTime!,
-    };
-
-    if (values.notes) {
-      dto.notes = values.notes;
-    }
-
-    return dto;
+  acknowledge(row: Submission) {
+    if (this.busy()) return;
+    this.error.set('');
+    this.busy.set('Acknowledging…');
+    this.service
+      .acknowledge(row.requestId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.busy.set('');
+          this.replace(row.requestId);
+          this.open();
+        },
+        error: () => {
+          this.busy.set('');
+          this.error.set('Couldn’t acknowledge this receipt. Try again.');
+        },
+      });
   }
 }

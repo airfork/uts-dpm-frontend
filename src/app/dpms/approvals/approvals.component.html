@@ -1,375 +1,378 @@
-@if (dpms(); as dpmsList) {
-  <div class="px-4 py-6 md:px-6 md:py-8">
-    <div class="max-w-5xl mx-auto space-y-6">
-      <app-page-header
-        icon="pi-check-circle"
-        title="DPM Approvals"
-        subtitle="Review and approve pending DPMs"
-        variant="primary"
-      />
-
-      @if (dpmsList.length === 0) {
-        @if (loadingDpms()) {
-          <div class="flex items-center justify-center py-16">
-            <i class="pi pi-spin pi-spinner text-3xl text-primary-500"></i>
-          </div>
-        } @else {
-          <app-empty-state
-            heading="No Pending Approvals"
-            description="All DPMs have been reviewed. Check back later for new submissions."
-          />
+@if (authorized()) {
+  <main class="m3-workflow numbers" [class.reviewing]="selectedId() !== null">
+    <header class="group between">
+      <div class="group">
+        <h1>Approvals</h1>
+        @if (queue()) {
+          <span class="muted">{{ rows().length }} pending</span>
         }
-      } @else {
-        <!-- Mobile Card Layout -->
-        <div class="md:hidden space-y-3">
-          @for (dpm of dpmsList; track dpm.id; let i = $index) {
-            <div
-              class="approvals-mobile-card"
-              [class.approvals-mobile-card-positive]="isPositiveDpm(dpm)"
-              [class.approvals-mobile-card-negative]="isNegativeDpm(dpm)"
-              [class.approvals-mobile-card-expanded]="isExpanded(dpm)"
-              [class.approvals-removing]="isRemoving(dpm)"
-              [class.approvals-mobile-card-new]="isNewItem(dpm)"
-              [style.animation-delay]="isNewItem(dpm) ? i * 30 + 'ms' : '0ms'"
-              (click)="toggleExpand(dpm)"
-            >
-              <!-- Card Header -->
-              <div class="flex items-start gap-3">
-                <div
-                  class="approvals-avatar"
-                  [class.approvals-avatar-positive]="isPositiveDpm(dpm)"
-                  [class.approvals-avatar-negative]="isNegativeDpm(dpm)"
-                >
-                  {{ getInitials(dpm.driver) }}
-                </div>
-                <div class="flex-1 min-w-0">
-                  <div class="font-medium text-base-content truncate">
-                    {{ dpm.driver }}
-                  </div>
-                  @if (dpm.createdBy) {
-                    <div class="text-xs text-base-content/50">by {{ dpm.createdBy }}</div>
-                  }
-                </div>
-              </div>
+      </div>
+      <button type="button" class="action" (click)="refresh()" [disabled]="loading()">
+        {{ loading() ? 'Refreshing…' : 'Refresh' }}
+      </button>
+    </header>
 
-              <!-- Card Body -->
-              <div class="mt-3 pt-3 border-t border-neutral-200 dark:border-neutral-700">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono text-sm text-base-content">{{ dpm.block | block }}</span>
-                    <span class="text-xs text-base-content/50">{{ dpm.time }}</span>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 mt-2">
-                  <span
-                    class="approvals-badge flex-1"
-                    [class.approvals-badge-positive]="isPositiveDpm(dpm)"
-                    [class.approvals-badge-negative]="isNegativeDpm(dpm)"
-                  >
-                    {{ dpm.type | uppercase }}
-                  </span>
-                  <i
-                    class="pi pi-chevron-down text-base-content/40 transition-transform duration-200"
-                    [class.rotate-180]="isExpanded(dpm)"
-                  ></i>
-                </div>
-              </div>
-
-              <!-- Expanded Details -->
-              @if (isExpanded(dpm)) {
-                <div class="approvals-mobile-expanded" (click)="$event.stopPropagation()">
-                  <!-- Details Grid -->
-                  <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                    <div class="approvals-detail-item">
-                      <span class="approvals-detail-label">Type</span>
-                      <span class="approvals-detail-value">{{ dpm.type }}</span>
-                    </div>
-                    <div class="approvals-detail-item">
-                      <span class="approvals-detail-label">Location</span>
-                      <span class="approvals-detail-value">{{ dpm.location | uppercase }}</span>
-                    </div>
-                    <div class="approvals-detail-item">
-                      <span class="approvals-detail-label">Date</span>
-                      <span class="approvals-detail-value">{{ dpm.date }}</span>
-                    </div>
-                    <div class="approvals-detail-item">
-                      <span class="approvals-detail-label">Created</span>
-                      <span class="approvals-detail-value">{{ dpm.createdAt }}</span>
-                    </div>
-                    @if (dpm.notes) {
-                      <div class="approvals-detail-item col-span-2">
-                        <span class="approvals-detail-label">Notes</span>
-                        <span class="approvals-detail-value">{{ dpm.notes }}</span>
-                      </div>
-                    }
-                  </div>
-
-                  <!-- Points Editor -->
-                  <div class="flex items-center gap-2 mt-4">
-                    <label class="text-sm text-base-content/70">Points:</label>
-                    <input
-                      type="number"
-                      class="approvals-points-input flex-1"
-                      [value]="getEditingPoints(dpm)"
-                      (input)="onPointsChange(dpm, $any($event.target).valueAsNumber)"
-                      (click)="$event.stopPropagation()"
-                    />
-                    @if (getEditingPoints(dpm) !== dpm.points) {
-                      <button
-                        class="approvals-save-btn"
-                        (click)="savePoints(dpm, $event)"
-                        title="Save points"
-                      >
-                        <i class="pi pi-check"></i>
-                      </button>
-                    }
-                  </div>
-
-                  <!-- Action Buttons -->
-                  <div class="flex gap-2 mt-3">
-                    <button
-                      class="approvals-action-btn approvals-action-approve flex-1"
-                      (click)="approveDpm(dpm, $event)"
-                    >
-                      <i class="pi pi-check"></i>
-                      Approve
-                    </button>
-                    <button
-                      class="approvals-action-btn approvals-action-deny flex-1"
-                      (click)="denyDpm(dpm, $event)"
-                    >
-                      <i class="pi pi-times"></i>
-                      Deny
-                    </button>
-                  </div>
-                </div>
-              }
-            </div>
-          }
-
-          <!-- Mobile Loading State -->
-          @if (loadingDpms()) {
-            <div class="flex items-center justify-center py-8">
-              <i class="pi pi-spin pi-spinner text-2xl text-primary-500"></i>
-            </div>
-          }
-
-          <!-- Mobile Pagination -->
-          @if (totalPages() > 1) {
-            <div
-              class="flex items-center justify-between px-1 py-3 border-t border-neutral-200 dark:border-neutral-700 mt-3"
-            >
-              <button
-                class="approvals-mobile-page-btn"
-                [disabled]="currentPage() === 0 || loadingDpms()"
-                (click)="goToPrevPage()"
-              >
-                <i class="pi pi-chevron-left"></i>
-                Previous
-              </button>
-              <span class="text-sm text-base-content/70">
-                Page {{ currentPage() + 1 }} of {{ totalPages() }}
-              </span>
-              <button
-                class="approvals-mobile-page-btn"
-                [disabled]="currentPage() >= totalPages() - 1 || loadingDpms()"
-                (click)="goToNextPage()"
-              >
-                Next
-                <i class="pi pi-chevron-right"></i>
-              </button>
-            </div>
-          }
-        </div>
-
-        <!-- Desktop Table Layout -->
-        <div
-          class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-lg overflow-hidden"
-        >
-          <app-data-table
-            [data]="dpmsList"
-            [columns]="columns"
-            [rows]="10"
-            [rowsPerPageOptions]="[10, 25, 50]"
-            [loading]="loadingDpms()"
-            [paginator]="true"
-            [lazy]="true"
-            [totalRecords]="totalRecords()"
-            [first]="first()"
-            [showCurrentPageReport]="true"
-            [emptyMessage]="'No DPMs found.'"
-            (lazyLoad)="lazyLoadEvent($event)"
-          >
-            <ng-template #bodyTemplate let-dpm let-i="index">
-              <!-- Main Row -->
-              <tr
-                class="approvals-row cursor-pointer"
-                [class.approvals-row-positive]="isPositiveDpm(dpm)"
-                [class.approvals-row-negative]="isNegativeDpm(dpm)"
-                [class.approvals-row-expanded]="isExpanded(dpm)"
-                [class.approvals-removing]="isRemoving(dpm)"
-                [class.approvals-row-new]="isNewItem(dpm)"
-                [style.animation-delay]="isNewItem(dpm) ? i * 30 + 'ms' : '0ms'"
-                (click)="toggleExpand(dpm)"
-              >
-                <td class="px-6 py-4 w-2/5">
-                  <div class="flex items-center gap-3">
-                    <div
-                      class="approvals-avatar"
-                      [class.approvals-avatar-positive]="isPositiveDpm(dpm)"
-                      [class.approvals-avatar-negative]="isNegativeDpm(dpm)"
-                    >
-                      {{ getInitials(dpm.driver) }}
-                    </div>
-                    <div class="flex flex-col">
-                      <span class="font-medium text-base-content">{{ dpm.driver }}</span>
-                      @if (dpm.createdBy) {
-                        <span class="text-xs text-base-content/50">by {{ dpm.createdBy }}</span>
-                      }
-                    </div>
-                  </div>
-                </td>
-                <td class="px-6 py-4 w-1/5">
-                  <div class="flex flex-col">
-                    <span class="font-mono text-sm text-base-content">{{ dpm.block | block }}</span>
-                    <span class="text-xs text-base-content/50">{{ dpm.time }}</span>
-                  </div>
-                </td>
-                <td class="px-6 py-4 w-2/5">
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="approvals-badge"
-                      [class.approvals-badge-positive]="isPositiveDpm(dpm)"
-                      [class.approvals-badge-negative]="isNegativeDpm(dpm)"
-                    >
-                      {{ getShortType(dpm.type) }}
-                    </span>
-                    <i
-                      class="pi pi-chevron-down text-base-content/40 ml-auto transition-transform duration-200"
-                      [class.rotate-180]="isExpanded(dpm)"
-                    ></i>
-                  </div>
-                </td>
-              </tr>
-
-              <!-- Expanded Details Row -->
-              @if (isExpanded(dpm)) {
-                <tr class="approvals-expanded-row">
-                  <td colspan="3" class="p-0">
-                    <div
-                      class="approvals-expanded-content"
-                      [class.approvals-expanded-positive]="isPositiveDpm(dpm)"
-                      [class.approvals-expanded-negative]="isNegativeDpm(dpm)"
-                    >
-                      <div class="flex flex-col md:flex-row gap-6">
-                        <!-- Details Section -->
-                        <div class="flex-1 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                          <div class="approvals-detail-item">
-                            <span class="approvals-detail-label">Type</span>
-                            <span class="approvals-detail-value">{{ dpm.type }}</span>
-                          </div>
-                          <div class="approvals-detail-item">
-                            <span class="approvals-detail-label">Location</span>
-                            <span class="approvals-detail-value">{{
-                              dpm.location | uppercase
-                            }}</span>
-                          </div>
-                          <div class="approvals-detail-item">
-                            <span class="approvals-detail-label">Date</span>
-                            <span class="approvals-detail-value">{{ dpm.date }}</span>
-                          </div>
-                          <div class="approvals-detail-item">
-                            <span class="approvals-detail-label">Created</span>
-                            <span class="approvals-detail-value">{{ dpm.createdAt }}</span>
-                          </div>
-                          @if (dpm.notes) {
-                            <div class="approvals-detail-item col-span-2">
-                              <span class="approvals-detail-label">Notes</span>
-                              <span class="approvals-detail-value">{{ dpm.notes }}</span>
-                            </div>
-                          }
-                        </div>
-
-                        <!-- Actions Section -->
-                        <div
-                          class="flex flex-col gap-3 md:border-l md:border-neutral-200 md:dark:border-neutral-700 md:pl-6"
-                        >
-                          <!-- Points Editor -->
-                          <div class="flex items-center gap-2">
-                            <label class="text-sm text-base-content/70 whitespace-nowrap"
-                              >Points:</label
-                            >
-                            <input
-                              type="number"
-                              class="approvals-points-input"
-                              [value]="getEditingPoints(dpm)"
-                              (input)="onPointsChange(dpm, $any($event.target).valueAsNumber)"
-                              (click)="$event.stopPropagation()"
-                            />
-                            @if (getEditingPoints(dpm) !== dpm.points) {
-                              <button
-                                class="approvals-save-btn"
-                                (click)="savePoints(dpm, $event)"
-                                title="Save points"
-                              >
-                                <i class="pi pi-check"></i>
-                              </button>
-                            }
-                          </div>
-
-                          <!-- Action Buttons -->
-                          <div class="flex gap-2">
-                            <button
-                              class="approvals-action-btn approvals-action-approve"
-                              (click)="approveDpm(dpm, $event)"
-                            >
-                              <i class="pi pi-check"></i>
-                              Approve
-                            </button>
-                            <button
-                              class="approvals-action-btn approvals-action-deny"
-                              (click)="denyDpm(dpm, $event)"
-                            >
-                              <i class="pi pi-times"></i>
-                              Deny
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              }
-            </ng-template>
-          </app-data-table>
-        </div>
+    @if (restored()) {
+      <p role="status">Restored your review queue and any available edits.</p>
+    }
+    @if (decisions.recovery() === 'failed') {
+      <app-notice
+        message="Couldn’t check outstanding decisions. Check them before sending another."
+        [failure]="true"
+      >
+        <button type="button" class="action outline" (click)="refresh()">Retry recovery</button>
+      </app-notice>
+    } @else if (decisions.recovery() === 'loading') {
+      <p role="status">Checking outstanding decisions…</p>
+    }
+    <div class="receipts" aria-live="polite">
+      @for (ticket of receipts(); track ticket.requestId) {
+        <app-decision-receipt [ticket]="ticket" [snapshot]="snapshot(ticket)" />
       }
     </div>
-  </div>
-} @else {
-  <!-- Loading Skeleton -->
-  <div class="px-4 py-6 md:px-6 md:py-8">
-    <div class="max-w-5xl mx-auto space-y-6">
-      <!-- Page Header Skeleton -->
-      <div class="flex items-center gap-4">
-        <app-skeleton width="w-12" height="h-12" rounded="lg" />
-        <div class="space-y-2">
-          <app-skeleton width="w-40" height="h-7" />
-          <app-skeleton width="w-56" height="h-4" />
-        </div>
-      </div>
 
-      <!-- Mobile Card Skeleton -->
-      <div class="md:hidden">
-        <app-card-skeleton [count]="5" [showAvatar]="true" />
+    @if (failed()) {
+      <app-notice message="Couldn’t load the approval queue." [failure]="true">
+        <button type="button" class="action outline" (click)="refresh()" [disabled]="loading()">
+          Retry
+        </button>
+      </app-notice>
+    } @else if (queue()) {
+      <div class="workspace">
+        <section aria-label="Pending DPMs" class="queue">
+          <div class="filters">
+            <label for="review-search">Search pending DPMs</label>
+            <input
+              id="review-search"
+              class="control"
+              type="search"
+              placeholder="Person, block or type"
+              [value]="search()"
+              (input)="search.set($any($event.target).value); filter()"
+            />
+            <div class="group">
+              @if (isAdmin) {
+                <button
+                  type="button"
+                  class="action outline"
+                  [attr.aria-pressed]="assigned()"
+                  (click)="assigned.set(!assigned()); filter()"
+                >
+                  Assigned to me
+                </button>
+              }
+              <button
+                type="button"
+                class="action outline"
+                [attr.aria-pressed]="older()"
+                (click)="older.set(!older()); filter()"
+              >
+                7 days or older · {{ olderCount() }}
+              </button>
+            </div>
+            <div class="group between">
+              <span role="status" class="muted">
+                @if (filtering()) {
+                  {{ filtered().length }} matching of {{ rows().length }} pending
+                } @else {
+                  Oldest submission first
+                }
+              </span>
+              @if (filtering()) {
+                <button type="button" class="action" (click)="clear()">
+                  Show all {{ rows().length }} pending
+                </button>
+              }
+            </div>
+            <div aria-live="polite">
+              @if (arrivals().size) {
+                <button type="button" class="action outline" (click)="showArrivals()">
+                  {{ arrivals().size }} new DPM{{ arrivals().size === 1 ? '' : 's' }} · Show
+                </button>
+              }
+            </div>
+          </div>
+          @for (row of visible(); track row.id) {
+            <button
+              type="button"
+              class="record queue-row"
+              [attr.data-dpm-id]="row.id"
+              [attr.aria-expanded]="selectedId() === row.id"
+              (click)="navigate(row.id)"
+            >
+              <span>
+                <strong>{{ row.driver }}</strong>
+                @if (row.distinguishingLabel) {
+                  · {{ row.distinguishingLabel }}
+                }
+                <span class="line">{{ row.typeName }} · Block {{ row.block }}</span>
+                <span class="muted line">{{ row.date | date: 'MMM d, y' }} · {{ age(row) }}</span>
+              </span>
+              <span class="amount">
+                <strong>{{ amount(row) | signedPoints }}</strong>
+                @if (decisions.lock(row.id)) {
+                  <span class="line">In review</span>
+                } @else if (edits()[row.id]) {
+                  <span class="line">Edited</span>
+                }
+              </span>
+            </button>
+          } @empty {
+            <p class="notice" role="status">
+              @if (!rows().length) {
+                No pending DPMs
+              } @else if (filtering()) {
+                No matching DPMs
+              } @else {
+                No other pending DPMs
+              }
+            </p>
+          }
+          @if (pages() > 1) {
+            <nav class="group between" aria-label="Queue pages">
+              <button
+                type="button"
+                class="action"
+                [disabled]="page() === 0"
+                (click)="changePage(page() - 1)"
+              >
+                Previous
+              </button>
+              <span>Page {{ page() + 1 }} of {{ pages() }}</span>
+              <button
+                type="button"
+                class="action"
+                [disabled]="page() + 1 >= pages()"
+                (click)="changePage(page() + 1)"
+              >
+                Next
+              </button>
+            </nav>
+          }
+        </section>
+        <section aria-label="DPM review" class="review">
+          @if (selectedId() !== null) {
+            <button type="button" class="action return" (click)="navigate(null)">
+              Back to queue
+            </button>
+            @for (row of detail(); track row.id) {
+              @let value = amount(row);
+              @let unavailable = impact(row, row.points) === null;
+              <article data-testid="review-detail" class="stack">
+                <div>
+                  <h2 tabindex="-1" id="review-heading">
+                    {{ row.driver }} {{ row.distinguishingLabel }}
+                  </h2>
+                  <p>
+                    Shift date {{ row.date | date: 'MMM d, y' }} · Block {{ row.block }} ·
+                    {{ row.location }} · {{ row.startTime }} – {{ row.endTime }}
+                  </p>
+                  <p class="muted">
+                    Submitted by {{ row.authorName || 'Unknown' }}
+                    @if (row.source) {
+                      via {{ source(row) }}
+                    }
+                    · {{ entered(row) }}
+                  </p>
+                  <p class="muted">DPM #{{ row.id }} · {{ age(row) }}</p>
+                </div>
+                <div class="summary">
+                  <h3>{{ row.typeName }} · {{ row.groupName }}</h3>
+                  <p class="notes">{{ row.notes || 'No notes' }}</p>
+                </div>
+                <div>
+                  <p>
+                    <strong>Suggested change · {{ row.suggestion | signedPoints }}</strong>
+                  </p>
+                  @if (row.points !== row.suggestion) {
+                    <p>Stored amount · {{ row.points | signedPoints }}</p>
+                  }
+                  @if (row.agedOut) {
+                    <p class="warning">
+                      Approval applies the points and queues an email. This DPM predates recent
+                      history and won’t appear in My DPMs.
+                    </p>
+                  }
+                </div>
+                @if (decisions.lock(row.id); as lock) {
+                  <p class="notice" role="status">
+                    {{
+                      lock.busy ||
+                        'Decision unconfirmed. Check status above before acting on this DPM.'
+                    }}
+                  </p>
+                } @else {
+                  <div>
+                    @if (edits()[row.id]; as edit) {
+                      <label for="review-points">Proposed points</label>
+                      <div class="group">
+                        <input
+                          type="text"
+                          class="control"
+                          id="review-points"
+                          [value]="edit.text"
+                          [attr.aria-invalid]="value === null"
+                          aria-describedby="edit-range"
+                          (input)="this.edit(row, $any($event.target).value)"
+                        />
+                        <button type="button" class="action" (click)="undo(row.id)">
+                          Undo edit
+                        </button>
+                      </div>
+                      <p
+                        id="edit-range"
+                        [class.error]="value === null"
+                        [class.muted]="value !== null"
+                      >
+                        Enter a whole number from −50 to +50.
+                      </p>
+                    } @else {
+                      <button
+                        type="button"
+                        class="action"
+                        [disabled]="unavailable"
+                        (click)="beginEdit(row)"
+                      >
+                        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m4 16-1 5 5-1L21 7l-4-4Zm10-10 4 4" />
+                        </svg>
+                        Edit points
+                      </button>
+                    }
+                    @if (unavailable) {
+                      <app-notice
+                        [failure]="true"
+                        message="Balance impact unavailable. Check again before deciding."
+                      >
+                        <button
+                          type="button"
+                          class="action outline"
+                          [disabled]="loading()"
+                          (click)="refresh()"
+                        >
+                          Retry
+                        </button>
+                      </app-notice>
+                    } @else if (value !== null) {
+                      <p aria-live="polite">
+                        Balance after approval ·
+                        <strong
+                          >{{ signed(row.balance) }} →
+                          {{ impact(row, value) | signedPoints }}</strong
+                        >
+                      </p>
+                    }
+                  </div>
+                  @if (changed()) {
+                    <app-notice
+                      [failure]="true"
+                      message="The record or balance changed. Review the latest details."
+                    >
+                      <button
+                        type="button"
+                        class="action outline"
+                        [disabled]="loading()"
+                        (click)="changed.set(false)"
+                      >
+                        I’ve reviewed the changes
+                      </button>
+                    </app-notice>
+                  }
+                  <div class="group between">
+                    <button
+                      type="button"
+                      class="action danger"
+                      [disabled]="disabled(row)"
+                      (click)="decide($event, row, 'DENY')"
+                    >
+                      Deny
+                    </button>
+                    <button
+                      type="button"
+                      class="action primary"
+                      [disabled]="disabled(row) || value === null"
+                      (click)="decide($event, row, 'APPROVE')"
+                    >
+                      Approve{{ value === null ? '' : ' ' + (value | signedPoints) }}
+                    </button>
+                  </div>
+                }
+              </article>
+            } @empty {
+              @if (checkingLink()) {
+                <p role="status">Checking access to this DPM…</p>
+              } @else {
+                <h2 tabindex="-1" id="review-heading">This DPM is unavailable</h2>
+                <p>
+                  It may have left your queue. Return to the queue to review other pending DPMs.
+                </p>
+              }
+            }
+          } @else if (rows().length) {
+            <p class="placeholder muted">
+              Choose a pending DPM to review the shift and balance impact.
+            </p>
+          }
+        </section>
       </div>
+    } @else {
+      <p role="status">Loading pending DPMs…</p>
+    }
 
-      <!-- Desktop Table Skeleton -->
-      <div
-        class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-lg overflow-hidden"
-      >
-        <app-table-skeleton [rows]="10" [columns]="3" [showAvatar]="true" />
+    <app-modal [open]="!!confirmation()" [closeOnBackdrop]="false" (close)="confirmation.set(null)">
+      <h2 modal-header>
+        {{ confirmation()?.decision === 'DENY' ? 'Deny this DPM?' : 'Approve this DPM?' }}
+      </h2>
+      <div modal-body>
+        @if (confirmation(); as selection) {
+          @let row = selection.row;
+          <strong>{{ row.driver }} {{ row.distinguishingLabel }} · DPM #{{ row.id }}</strong>
+          <p>
+            {{ row.typeName }} · {{ row.date | date: 'MMM d, y' }} · Block {{ row.block }} ·
+            {{ row.startTime }} – {{ row.endTime }}
+          </p>
+          <p>
+            Suggested {{ row.suggestion | signedPoints }} · Stored {{ row.points | signedPoints }}
+          </p>
+          @if (selection.decision === 'DENY') {
+            @if (selection.edited) {
+              <p>Your proposed edit ({{ selection.amount | signedPoints }}) will be discarded.</p>
+            }
+            <p>
+              Keep the stored amount. Apply 0 pts. Balance stays at
+              {{ row.balance | signedPoints }}. No driver email.
+            </p>
+          } @else {
+            <p>Proposed {{ selection.amount | signedPoints }}</p>
+            <p>
+              Balance after approval · {{ signed(row.balance) }} →
+              {{ impact(row, selection.amount) | signedPoints }}
+            </p>
+            @if (row.agedOut) {
+              <p>
+                This DPM predates recent history. The points still apply. Email will link to the
+                balance.
+              </p>
+            } @else {
+              <p>The driver will see this DPM and an email will be queued.</p>
+            }
+          }
+        }
       </div>
-    </div>
-  </div>
+      <div modal-footer class="group between">
+        <button type="button" class="action" data-modal-cancel (click)="confirmation.set(null)">
+          Cancel
+        </button>
+        @if (confirmation()?.decision === 'DENY') {
+          <button type="button" class="action danger" [disabled]="loading()" (click)="confirm()">
+            Confirm denial
+          </button>
+        } @else {
+          <button type="button" class="action primary" [disabled]="loading()" (click)="confirm()">
+            Confirm approval
+          </button>
+        }
+      </div>
+    </app-modal>
+  </main>
 }

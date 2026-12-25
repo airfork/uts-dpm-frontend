@@ -27,7 +27,9 @@ Use `import { test, expect } from './fixtures/paired'` for connected specs. Use 
 
 - **`login.spec.ts`** - Authentication flow tests
 - **`navigation.spec.ts`** - Routing and access control tests
-- **`dpm-creation.spec.ts`** - DPM creation workflow tests
+- **`dpm-creation.spec.ts`** - ID selection, duplicate warnings, editor navigation and draft recovery
+- **`decision-recovery.spec.ts`** - Lost replies, restart, competing tabs, review and mailbox deep links
+- **`history.spec.ts`** - Personal history, cutoff visibility, balance, focus and account isolation
 - **`continuity.spec.ts`** - Account changes, expiry, delayed replies, lost responses and restart
 
 ## Writing Tests

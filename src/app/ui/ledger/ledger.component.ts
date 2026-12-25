@@ -10,7 +10,7 @@ import {
   input,
   linkedSignal,
   model,
-  signal,
+  output,
   untracked,
   viewChild,
   viewChildren,
@@ -26,6 +26,8 @@ export interface LedgerRecord {
   block: string;
   points: number | null;
   notes: string;
+  enteredDate?: string;
+  facts?: readonly { label: string; value: string }[];
 }
 
 let ledgerCount = 0;
@@ -45,10 +47,29 @@ let ledgerCount = 0;
     .amount {
       text-align: right;
     }
+    .name small,
+    .shift-label {
+      display: block;
+    }
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      gap: var(--space-3) var(--space-4);
+      margin-bottom: var(--space-3);
+    }
+    dt,
+    .notes-label {
+      color: var(--muted);
+      font-size: var(--small);
+      font-weight: 600;
+    }
     .extra p {
       white-space: pre-wrap;
     }
     @media (min-width: 42.501rem) {
+      .shift-label {
+        display: none;
+      }
       .ledger.record,
       .ledger.headings {
         grid-template-columns: 7rem minmax(0, 1fr) 4rem 6rem 1.25rem;
@@ -59,10 +80,14 @@ let ledgerCount = 0;
 export class LedgerComponent {
   /** Already authorized, filtered and ordered. IDs must be unique within the list. */
   readonly records = input.required<readonly LedgerRecord[]>();
-  readonly selectedId = model<string | null>(null);
+  // The parent confirms the selected ID. A click alone must not reveal a
+  // stale detail while the owner rechecks an authorized route.
+  readonly selectedId = input<string | null>(null);
+  readonly selectedIdChange = output<string | null>();
   readonly emptyMessage = input('No records.');
   readonly prefix = 'ledger-' + ++ledgerCount + '-';
-  readonly desktopSize = signal(10);
+  readonly backLabel = input('Back to records');
+  readonly desktopSize = model(10);
   private readonly compact = toSignal(inject(BreakpointObserver).observe('(max-width: 42.5rem)'), {
     requireSync: true,
   });
@@ -129,13 +154,13 @@ export class LedgerComponent {
 
   reset(): void {
     this.anchor.set(null);
-    this.selectedId.set(null);
+    if (this.selectedId() !== null) this.selectedIdChange.emit(null);
   }
 
   turn(delta: number): void {
     const id = this.records()[this.start() + delta * this.size()].id;
     this.anchor.set(id);
-    this.selectedId.set(null);
+    if (this.selectedId() !== null) this.selectedIdChange.emit(null);
     afterNextRender(() => this.reveal(id), { injector: this.injector });
   }
 

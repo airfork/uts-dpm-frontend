@@ -30,7 +30,7 @@ import { HistoryExamplesComponent } from './history-examples.component';
     HistoryExamplesComponent,
   ],
   encapsulation: ViewEncapsulation.None,
-  styleUrls: ['../../../docs/design-system/system.css', './foundations.component.css'],
+  styleUrl: './foundations.component.css',
   templateUrl: './foundations.component.html',
 })
 export class FoundationsComponent {

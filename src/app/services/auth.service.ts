@@ -1,9 +1,10 @@
-import { DestroyRef, Injectable, WritableSignal, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import jwtDecode from 'jwt-decode';
 import { catchError, map, Observable, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { access } from '../ui/navbar/navigation';
 import { landingFor, landings, Roles } from '../auth/roles.types';
 import ChangePasswordDto from '../models/change-password-dto';
 import TokenPayload from '../models/token-payload';
@@ -11,16 +12,23 @@ import UserData, { Session } from '../models/user-data';
 
 const BASE_URL = environment.baseUrl + '/auth';
 
+type Task = 'entry' | 'review';
+
 export interface DpmDraft {
-  attempt?: WritableSignal<'sending' | 'uncertain' | 'succeeded' | 'rejected'>;
-  dpmDate?: Date | null;
+  recipientId?: number | null;
+  groupId?: number | null;
+  groupRevision?: number | null;
+  typeId?: number | null;
+  typeRevision?: number | null;
+  date?: string | null;
   startTime?: string | null;
   endTime?: string | null;
-  name?: string | null;
+  driver?: string | null;
   block?: string | null;
   location?: string | null;
-  type?: number | null;
+  typeName?: string | null;
   notes?: string | null;
+  requestId?: string | null;
 }
 
 interface ReturnIntent {
@@ -37,6 +45,7 @@ export class AuthService {
   private pending?: ReturnIntent;
   private active?: ReturnIntent;
   private savedDraft?: DpmDraft;
+  private tasks = new Map<Task, { value: unknown; dirty: boolean }>();
   private timer?: number;
   private token = localStorage.getItem('token');
   private epoch = 0;
@@ -87,6 +96,30 @@ export class AuthService {
     ) {
       this.savedDraft = draft;
     }
+  }
+
+  // Private UI state lives only in this tab. Never revive a confirmation.
+  rememberTask(task: Task, accountId: number, value: unknown, dirty: boolean) {
+    if (!this.canRestore(task, accountId)) return;
+    if (value == null) this.tasks.delete(task);
+    else this.tasks.set(task, { value, dirty });
+  }
+
+  taskState<T>(task: Task): T | undefined {
+    return this.canRestore(task, this.userData.accountId)
+      ? (this.tasks.get(task)?.value as T | undefined)
+      : undefined;
+  }
+
+  private canRestore(task: Task, accountId: number) {
+    const { role, changeRequired } = this.userData;
+    return (
+      accountId === this.owner &&
+      this.userData.accountId === accountId &&
+      !changeRequired &&
+      role !== '' &&
+      access[task].includes(role)
+    );
   }
 
   remember(url: string, roles: Roles[]) {
@@ -166,11 +199,9 @@ export class AuthService {
             !this.pending.roles.includes(session.role)
           )
             this.pending = undefined;
-          if (session.role === 'DRIVER') this.savedDraft = undefined;
-          // A 401 or forced change conceals the draft before the POST's error
-          // callback runs. Only definite rejections become editable on return.
-          else if (this.savedDraft?.attempt?.() === 'rejected') {
-            this.savedDraft = { ...this.savedDraft, attempt: undefined, name: '' };
+          if (!access.entry.includes(session.role)) this.savedDraft = undefined;
+          for (const task of this.tasks.keys()) {
+            if (!access[task].includes(session.role)) this.tasks.delete(task);
           }
           if (
             this.userData.role !== session.role ||
@@ -267,14 +298,15 @@ export class AuthService {
 
   logout(): boolean {
     if (!this.storageMatches()) return true;
-    if (this.savedDraft && !window.confirm('Sign out and discard your unsaved New DPM?'))
-      return false;
+    const unsaved = this.savedDraft || [...this.tasks.values()].some((task) => task.dirty);
+    if (unsaved && !window.confirm('Sign out and discard your unsaved edits?')) return false;
     this.reset(true);
     return true;
   }
 
   private forget() {
     this.pending = undefined;
+    this.tasks.clear();
     this.savedDraft = undefined;
     this.owner = undefined;
   }

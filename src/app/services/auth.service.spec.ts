@@ -1,9 +1,8 @@
-import { signal } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
-import { AuthService, DpmDraft } from './auth.service';
+import { AuthService } from './auth.service';
 import { authInterceptor } from '../auth/auth.interceptor.fn';
 import { environment } from '../../environments/environment';
 
@@ -118,23 +117,38 @@ describe('AuthService and authenticated requests', () => {
   }
 
   for (const status of [401, 303] as const) {
-    it('restores editable work after a definite ' + status + ' rejection', () => {
+    it('keeps work concealed after ' + status + ' until the same verified account returns', () => {
       login();
-      const attempt: NonNullable<DpmDraft['attempt']> = signal('sending');
-      auth.saveDraft(2, { name: 'Ray Test', notes: 'original', attempt });
-      client.post(api + '/dpms', {}).subscribe({
-        error: () => {
-          expect(auth.draft).toBeUndefined();
-          attempt.set('rejected');
-        },
-      });
-      http.expectOne(api + '/dpms').flush(null, { status, statusText: 'Interrupted' });
+      auth.rememberTask('review', 2, { notes: 'original' }, true);
+      auth.saveDraft(2, { recipientId: 10, groupRevision: 1, typeId: 3, notes: 'original' });
+      auth.interrupt(status);
+      expect(auth.draft).toBeUndefined();
+      expect(auth.taskState('review')).toBeUndefined();
       login();
-      expect(auth.draft?.attempt).toBeUndefined();
-      expect(auth.draft?.name).toBe('');
-      expect(auth.draft?.notes).toBe('original');
+      expect(auth.draft?.recipientId).toBe(10);
+      expect(auth.taskState('review')).toEqual({ notes: 'original' });
+      expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('original');
     });
   }
+
+  it('warns about edits, rejects stale writers and forgets revoked work', () => {
+    login();
+    auth.rememberTask('review', 2, { id: 10 }, true);
+    spyOn(window, 'confirm').and.returnValue(false);
+    expect(auth.logout()).toBeFalse();
+    auth.interrupt(401);
+    login({ ...account, role: 'SUPERVISOR' });
+    expect(auth.taskState('review')).toBeUndefined();
+    auth.rememberTask('review', 2, { id: 11 }, true);
+    auth.rememberTask('entry', 99, { id: 99 }, true);
+    expect(auth.taskState('entry')).toBeUndefined();
+    login();
+    expect(auth.taskState('review')).toBeUndefined();
+    auth.rememberTask('entry', 2, { id: 42 }, false);
+    auth.interrupt(401);
+    login({ ...account, accountId: 5 });
+    expect(auth.taskState('entry')).toBeUndefined();
+  });
 
   it('warns on deliberate sign-out and forgets the draft only when confirmed', () => {
     login();

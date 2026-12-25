@@ -1,6 +1,5 @@
 import { Injectable, inject } from '@angular/core';
 import { catchError, Observable, retry } from 'rxjs';
-import PostDpmDto from '../models/post-dpm-dto';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import HomeDpmDto from '../models/home-dpm-dto';
@@ -26,17 +25,6 @@ export class DpmService {
         return this.errorService.errorResponse(
           error,
           "Something went wrong trying to get the user's current dpms"
-        );
-      })
-    );
-  }
-
-  create(dpm: PostDpmDto): Observable<void> {
-    return this.http.post<void>(BASE_URL, dpm).pipe(
-      catchError((error) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to create the DPM'
         );
       })
     );

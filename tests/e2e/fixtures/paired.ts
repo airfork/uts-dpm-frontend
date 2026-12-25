@@ -6,14 +6,28 @@ import { promisify } from 'node:util';
 export { expect };
 export const API_URL = 'http://localhost:8080/api';
 
-export async function control(command: 'ready' | 'reset' | 'restart' | 'drain') {
+async function socket(command: 'ready' | 'reset' | 'restart' | 'drain' | 'mail' | 'facts') {
   const dir = process.env['DPM_PAIR'];
   if (!dir) throw new Error('Start the isolated backend and set DPM_PAIR to its worktree.');
   const { stdout } = await promisify(execFile)(resolve(dir, 'paired.sh'), [command], {
     timeout: 90000,
   });
-  const state = JSON.parse(stdout);
-  expect(state).toMatchObject({ schema: 1, fixture: 1 });
+  return JSON.parse(stdout);
+}
+
+export async function mailbox(): Promise<
+  { to: string; subject: string; html: string; text: string }[]
+> {
+  return socket('mail');
+}
+
+export async function facts(): Promise<{ events: number; effects: number; accepted: number }> {
+  return socket('facts');
+}
+
+export async function control(command: 'ready' | 'reset' | 'restart' | 'drain') {
+  const state = await socket(command);
+  expect(state).toMatchObject({ schema: 2, fixture: 2 });
   return state;
 }
 

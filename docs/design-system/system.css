@@ -1,7 +1,7 @@
 @import './theme.css';
 
-/* Keep example controls local, including after a gallery visit in development. */
-@scope (body:has(> .uts:not(app-root, .cdk-overlay-container)), app-foundations) {
+/* The standalone guide, isolated gallery and migrated tasks share these controls. */
+@scope (body:has(> .uts:not(app-root, .cdk-overlay-container)), app-foundations, body:has(> app-root.uts .m3-workflow)) to (app-navbar, app-edit-dpms) {
 .uts *,
 .uts *::before,
 .uts *::after {
@@ -39,9 +39,8 @@
   color: inherit;
 }
 .uts :is(input, textarea, select, .lookup, .action, .record) {
-  transition:
-    border-color 120ms ease-out,
-    background-color 120ms ease-out;
+  /* Text and its surface switch together when the user changes theme. */
+  transition: border-color 120ms ease-out;
 }
 .uts :where(button, summary, select) {
   cursor: pointer;

@@ -7,7 +7,6 @@ import { Title } from '@angular/platform-browser';
 import { NotificationService } from '../../services/notification.service';
 import DpmDetailDto from '../../models/dpm-detail-dto';
 import { DpmService } from '../../services/dpm.service';
-import { ApprovalsService } from '../../services/approvals.service';
 import { UserService } from '../../services/user.service';
 import { DetailTab } from '../shared/tab.types';
 import {
@@ -54,7 +53,6 @@ export class UserDetailComponent implements OnInit {
   private titleService = inject(Title);
   private notificationService = inject(NotificationService);
   private dpmService = inject(DpmService);
-  private approvalsService = inject(ApprovalsService);
   private authService = inject(AuthService);
 
   private lastLazyLoadEvent?: LazyLoadEvent;
@@ -148,17 +146,10 @@ export class UserDetailComponent implements OnInit {
     }
   }
 
-  denyDpm(dpm: DpmDetailDto, event: Event) {
+  reviewDpm(dpm: DpmDetailDto, event: Event) {
     event.stopPropagation();
-    this.expandedDpmId.set(null);
-
-    this.approvalsService
-      .denyDpm(dpm.id)
-      .pipe(first())
-      .subscribe(() => {
-        this.notificationService.showSuccess('DPM has been denied', 'Success');
-        this.lazyLoadEvent(this.lastLazyLoadEvent!);
-      });
+    if (dpm.ignored || dpm.status !== 'Not looked at') return;
+    void this.router.navigate(['/approvals'], { queryParams: { dpm: dpm.id } });
   }
 
   activateTab(tab: DetailTab | string) {

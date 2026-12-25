@@ -157,17 +157,15 @@
                       }
                     </div>
 
-                    <!-- Action Buttons -->
-                    <div class="flex gap-2 mt-3">
+                    @if (!dpm.ignored && dpm.status === 'Not looked at') {
                       <button
-                        class="approvals-action-btn approvals-action-deny flex-1"
-                        [disabled]="dpm.ignored"
-                        (click)="denyDpm(dpm, $event)"
+                        type="button"
+                        class="text-primary-600 dark:text-primary-300 underline py-3"
+                        (click)="reviewDpm(dpm, $event)"
                       >
-                        <i class="pi pi-times"></i>
-                        Deny
+                        Review in Approvals
                       </button>
-                    </div>
+                    }
                   </div>
                 }
               </div>
@@ -304,17 +302,15 @@
                           <div
                             class="flex flex-col gap-3 md:border-l md:border-neutral-200 md:dark:border-neutral-700 md:pl-6"
                           >
-                            <!-- Action Buttons -->
-                            <div class="flex gap-2">
+                            @if (!dpm.ignored && dpm.status === 'Not looked at') {
                               <button
-                                class="approvals-action-btn approvals-action-deny"
-                                [disabled]="dpm.ignored"
-                                (click)="denyDpm(dpm, $event)"
+                                type="button"
+                                class="text-primary-600 dark:text-primary-300 underline py-3"
+                                (click)="reviewDpm(dpm, $event)"
                               >
-                                <i class="pi pi-times"></i>
-                                Deny
+                                Review in Approvals
                               </button>
-                            </div>
+                            }
                           </div>
                         </div>
                       </div>

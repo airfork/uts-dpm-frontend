@@ -19,12 +19,12 @@ const destinations = {
 const forbidden = {
   ADMIN: [],
   MANAGER: ['/users/8', '/dpms/colors'],
-  SUPERVISOR: ['/users/8', '/dpms/colors', '/dpms/approvals', '/datagen/users'],
-  ANALYST: ['/users/8', '/dpms/colors', '/dpms/approvals'],
+  SUPERVISOR: ['/users/8', '/dpms/colors', '/dpms/queue', '/datagen/users'],
+  ANALYST: ['/users/8', '/dpms/colors', '/dpms/queue'],
   DRIVER: [
     '/users/8',
     '/dpms/colors',
-    '/dpms/approvals',
+    '/dpms/queue',
     '/datagen/users',
     '/dpms/list',
     '/users/names',
@@ -87,7 +87,7 @@ for (const role of Object.keys(accounts) as (keyof typeof accounts)[]) {
     if (role === 'DRIVER') {
       await expect(nav.getByRole('link', { name: 'My DPMs' })).toHaveAttribute('href', '/');
       await page.keyboard.press('Escape');
-      await expect(page.getByText('Performance Overview')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'My DPMs' })).toBeVisible();
       await page.evaluate(() => localStorage.setItem('role', 'ADMIN'));
       for (const url of ['/dpm', '/autogen', '/approvals', '/datagen', '/users/8']) {
         await page.goto(url);
@@ -106,18 +106,28 @@ test('each manager sees only assigned reviews and cannot decide for another mana
   page,
 }) => {
   await loginAsManager(page);
-  const queue = API_URL + '/dpms/approvals';
+  const queue = API_URL + '/dpms/queue';
   const assigned = await page.request.get(queue, { headers: await sessionHeaders(page) });
-  expect(await assigned.json()).toMatchObject({ content: [{ id: 2, driver: 'Ray Test' }] });
+  expect(await assigned.json()).toMatchObject({ rows: [{ id: 2, driver: 'Ray Test' }] });
   await logout(page);
   await login(page, 'manager2@example.invalid');
   const headers = await sessionHeaders(page);
   const other = await page.request.get(queue, { headers });
-  expect(await other.json()).toMatchObject({ content: [] });
-  const decision = await page.request.patch(API_URL + '/dpms/2', {
-    headers,
-    data: { approved: true },
-  });
+  expect(await other.json()).toMatchObject({ rows: [] });
+  const decision = await page.request.post(
+    API_URL + '/dpms/decisions/58b6907c-7238-45ef-94fe-af86d3b662ce/register',
+    {
+      headers,
+      data: {
+        eventId: 2,
+        recipientId: 8,
+        eventRevision: 0,
+        accountRevision: 0,
+        decision: 'APPROVE',
+        agedOut: false,
+      },
+    }
+  );
   expect(decision.status()).toBe(403);
 });
 
@@ -139,7 +149,7 @@ test('an administrator can use every existing destination and browser history', 
   await expect(page).toHaveURL('/approvals');
   await page.goBack();
   await expect(page).toHaveURL('/dpm');
-  await expect(page.getByLabel('Driver Name')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Driver', exact: true })).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL('/approvals');
 });
@@ -165,7 +175,7 @@ test('a manager signing in from an admin bookmark cannot open the profile', asyn
 test('a query-only Back navigation rechecks editor access for a manager', async ({ page }) => {
   await loginAsManager(page);
   await page.goto('/dpm');
-  await expect(page.getByLabel('Driver Name')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Driver', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Edit' })).toHaveCount(0);
   // Reproduce an old privileged history entry without adding a link to the UI.
   await page.evaluate(() => {

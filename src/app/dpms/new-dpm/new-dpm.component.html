@@ -1,258 +1,234 @@
-<div
-  class="bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 p-6 md:p-8 shadow-lg"
->
-  @if (uncertain()) {
-    <p role="alert" class="mb-4">
-      This DPM may already exist. Check with a manager before recording it again.
-    </p>
-  } @else if (sending()) {
-    <p role="status">Submitting DPM…</p>
-  }
-  <form [formGroup]="homeFormGroup()" (ngSubmit)="onSubmit()">
-    <fieldset class="space-y-6 min-w-0" [disabled]="sending() || uncertain()">
-      <!-- Row 1: Driver Name, Block Name, Location -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmNameInput" class="block text-sm font-semibold dpm-form-label">
-            Driver Name
-          </label>
-          <app-autocomplete
-            [inputId]="'dpmNameInput'"
-            [placeholder]="'Jane Doe'"
-            formControlName="name"
-            [inputClass]="
-              'w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 ' +
-              getInputBorderClass(name)
-            "
-            [panelClass]="'dpm-form-input border border-neutral-200 rounded-lg shadow-lg mt-1'"
-            [suggestions]="autocompleteResults()"
-            (completeMethod)="search($event)"
-            [showEmptyMessage]="true"
-            [forceSelection]="true"
-          ></app-autocomplete>
-          <div class="min-h-5">
-            @if (getNameValidationMessages()) {
-              <p class="text-sm text-error-600 font-medium">
-                {{ getNameValidationMessages() }}
-              </p>
-            }
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmBlockInput" class="block text-sm font-semibold dpm-form-label">
-            Block Name
-          </label>
-          <input
-            id="dpmBlockInput"
-            type="text"
-            placeholder="11"
-            class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 {{
-              getInputBorderClass(block)
-            }}"
-            maxlength="5"
-            formControlName="block"
-            autocomplete="off"
-            required
-          />
-          <div class="min-h-5">
-            @if (getBlockValidationMessages()) {
-              <p class="text-sm text-error-600 font-medium">
-                {{ getBlockValidationMessages() }}
-              </p>
-            }
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmLocationInput" class="block text-sm font-semibold dpm-form-label">
-            Location
-          </label>
-          <input
-            id="dpmLocationInput"
-            type="text"
-            placeholder="OFF"
-            class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 uppercase shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 {{
-              getInputBorderClass(location)
-            }}"
-            maxlength="5"
-            formControlName="location"
-            autocomplete="off"
-            required
-          />
-          <div class="min-h-5">
-            @if (getLocationValidationMessages()) {
-              <p class="text-sm text-error-600 font-medium">
-                {{ getLocationValidationMessages() }}
-              </p>
-            }
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 2: Date, Start Time, End Time -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmDateInput" class="block text-sm font-semibold dpm-form-label">
-            Date
-          </label>
-          <app-date-picker
-            [inputId]="'dpmDateInput'"
-            formControlName="dpmDate"
-            [placeholder]="format.dpmDate()"
-            [inputClass]="
-              'w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 ' +
-              getInputBorderClass(dpmDate)
-            "
-          ></app-date-picker>
-          <div class="min-h-5">
-            @if (getDpmDateValidationMessages()) {
-              <p class="text-sm text-error-600 font-medium">
-                {{ getDpmDateValidationMessages() }}
-              </p>
-            }
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmStartTimeInput" class="block text-sm font-semibold dpm-form-label">
-            Start Time
-          </label>
-          <input
-            id="dpmStartTimeInput"
-            type="text"
-            placeholder="0600"
-            class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 {{
-              getInputBorderClass(startTime)
-            }}"
-            maxlength="4"
-            autocomplete="off"
-            formControlName="startTime"
-            inputmode="numeric"
-            required
-          />
-          <div class="min-h-5">
-            @if (getStartTimeValidationMessages()) {
-              <p class="text-sm text-error-600 font-medium">
-                {{ getStartTimeValidationMessages() }}
-              </p>
-            }
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmEndTimeInput" class="block text-sm font-semibold dpm-form-label">
-            End Time
-          </label>
-          <input
-            id="dpmEndTimeInput"
-            type="text"
-            placeholder="1000"
-            class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 {{
-              getInputBorderClass(endTime)
-            }}"
-            maxlength="4"
-            autocomplete="off"
-            formControlName="endTime"
-            inputmode="numeric"
-            required
-          />
-          <div class="min-h-5">
-            @if (getEndTimeValidationMessages()) {
-              <p class="text-sm text-error-600 font-medium">
-                {{ getEndTimeValidationMessages() }}
-              </p>
-            }
-          </div>
-        </div>
-      </div>
-
-      <!-- Row 3: DPM Type, Additional Notes -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmTypeInput" class="block text-sm font-semibold dpm-form-label">
-            DPM Type
-          </label>
-          @if (isGroupsLoaded()) {
-            <select
-              id="dpmTypeInput"
-              class="w-full px-4 py-2.5 pr-10 rounded-lg dpm-form-input text-base-content shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 cursor-pointer appearance-none bg-no-repeat bg-[length:1.25rem] bg-[right_0.75rem_center] bg-[url('data:image/svg+xml;charset=UTF-8,%3csvg%20xmlns%3d%22http%3a%2f%2fwww.w3.org%2f2000%2fsvg%22%20viewBox%3d%220%200%2020%2020%22%20fill%3d%22%236b7280%22%3e%3cpath%20fill-rule%3d%22evenodd%22%20d%3d%22M5.293%207.293a1%201%200%20011.414%200L10%2010.586l3.293-3.293a1%201%200%20111.414%201.414l-4%204a1%201%200%2001-1.414%200l-4-4a1%201%200%20010-1.414z%22%20clip-rule%3d%22evenodd%22%2f%3e%3c%2fsvg%3e')]"
-              formControlName="type"
-            >
-              @for (group of dpmGroups(); track group.groupName) {
-                <optgroup label="{{ group.groupName }}">
-                  @for (dpm of group.dpms; track dpm.name) {
-                    <option [value]="dpm.id">{{ dpm.name }} {{ formatPoints(dpm.points) }}</option>
-                  }
-                </optgroup>
-              }
-            </select>
-          } @else {
-            <div class="relative">
-              <div
-                class="w-full h-[42px] px-4 py-2.5 rounded-lg dpm-form-input border border-neutral-200 dark:border-neutral-600 flex items-center"
-              >
-                <div class="animate-pulse flex items-center gap-2 w-full">
-                  <div class="h-4 bg-neutral-200 dark:bg-neutral-700 rounded w-32"></div>
-                  <div class="h-4 bg-neutral-200 dark:bg-neutral-700 rounded w-16"></div>
-                </div>
-              </div>
-              <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                <svg
-                  class="w-5 h-5 text-neutral-400 animate-pulse"
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
-                >
-                  <path
-                    fill-rule="evenodd"
-                    d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                    clip-rule="evenodd"
-                  />
-                </svg>
-              </div>
-            </div>
-          }
-          <div class="min-h-5"></div>
-        </div>
-
-        <div class="flex flex-col gap-1.5">
-          <label for="dpmNotesInput" class="block text-sm font-semibold dpm-form-label">
-            Additional Notes
-          </label>
-          <input
-            id="dpmNotesInput"
-            type="text"
-            placeholder="Abducted by Aliens"
-            class="w-full px-4 py-2.5 rounded-lg dpm-form-input text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-            autocomplete="off"
-            maxlength="250"
-            formControlName="notes"
-          />
-          <div class="min-h-5"></div>
-        </div>
-      </div>
-    </fieldset>
-    <!-- Form Actions -->
-    <div class="pt-4 flex gap-4">
-      <app-button
-        [id]="'submitButton'"
-        [type]="'submit'"
-        [variant]="'primary'"
-        [size]="'md'"
-        [disabled]="!canSubmit()"
-      >
-        Submit
-      </app-button>
-      <app-button
-        [id]="'resetButton'"
-        [type]="'button'"
-        [variant]="'outline'"
-        [size]="'md'"
-        [disabled]="sending() || homeFormGroup().pristine"
-        (click)="resetForm()"
-      >
-        Reset
-      </app-button>
+@if (loading()) {
+  <p role="status">Checking for outstanding submissions…</p>
+} @else if (loadFailed()) {
+  <app-notice
+    message="Couldn’t load outstanding submissions. Check before repeating a send."
+    [failure]="true"
+  >
+    <app-button [uts]="true" variant="outline" [disabled]="!!busy()" (click)="recover()"
+      >Retry</app-button
+    >
+  </app-notice>
+}
+@if (selected(); as row) {
+  <section class="notice" aria-labelledby="receipt-title">
+    <h2 id="receipt-title" tabindex="-1" aria-live="polite">
+      {{ busy() || title(row) }}
+    </h2>
+    <div class="summary numbers">
+      <p>
+        <strong>{{ row.driver }}</strong> {{ row.distinguishingLabel }}
+      </p>
+      <p>
+        {{ row.typeName }} · {{ row.groupName }} · Suggested {{ row.suggestion | signedPoints }}
+      </p>
+      <p>
+        {{ displayDay(row.input.date) }} · Block {{ row.input.block }} · {{ row.input.location }} ·
+        {{ row.input.startTime }} – {{ row.input.endTime }}
+      </p>
+      @if (row.input.notes) {
+        <p class="notes">{{ row.input.notes }}</p>
+      }
+      <small
+        >Reference {{ row.requestId.slice(0, 8) }}
+        @if (row.eventId) {
+          · DPM #{{ row.eventId }}
+        }
+      </small>
     </div>
-  </form>
-</div>
+    @if (!busy()) {
+      @switch (row.status) {
+        @case ('UNCONFIRMED') {
+          <p>
+            This DPM may already be pending. Check status, or contact an administrator with the
+            reference.
+          </p>
+        }
+        @case ('DUPLICATE') {
+          <p>
+            A DPM already matches this driver, service date, type and block. Submit anyway only if
+            this is a separate event.
+          </p>
+        }
+        @case ('APPLIED') {
+          <p>Sending for review doesn’t change the driver’s balance.</p>
+        }
+        @case ('REJECTED') {
+          <p>{{ rejection(row) }}</p>
+        }
+        @case ('REGISTERED') {
+          <p>Review the saved details before continuing this submission.</p>
+        }
+      }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+      <div class="group">
+        @switch (row.status) {
+          @case ('UNCONFIRMED') {
+            <app-button [uts]="true" (click)="check(row)">Check status</app-button>
+            @if (row.cancelling) {
+              <app-button [uts]="true" variant="outline" (click)="cancel(row)"
+                >Retry cancellation</app-button
+              >
+            } @else {
+              <app-button [uts]="true" variant="outline" (click)="retry(row)"
+                >Retry submission</app-button
+              >
+            }
+          }
+          @case ('DUPLICATE') {
+            <app-button [uts]="true" variant="outline" (click)="cancel(row)">Go back</app-button>
+            <app-button [uts]="true" (click)="continue(row)">Submit anyway</app-button>
+          }
+          @case ('REGISTERED') {
+            <app-button [uts]="true" variant="outline" (click)="cancel(row)">Go back</app-button>
+            <app-button [uts]="true" (click)="continue(row)">Continue submission</app-button>
+          }
+          @default {
+            @if (row.status === 'REJECTED' && draft.form.pristine) {
+              <app-button [uts]="true" variant="outline" (click)="editRejected(row)"
+                >Edit DPM</app-button
+              >
+            }
+            <app-button [uts]="true" (click)="acknowledge(row)">Acknowledge</app-button>
+          }
+        }
+        <app-button [uts]="true" variant="ghost" (click)="open()">
+          {{ draft.form.dirty ? 'Return to draft' : 'Start a different DPM' }}
+        </app-button>
+      </div>
+    }
+  </section>
+} @else {
+  @for (receipt of receipts(); track receipt.requestId) {
+    <div class="notice group between">
+      <div>
+        @if (receipt.status === 'REJECTED') {
+          <p role="alert">{{ rejection(receipt) }}</p>
+        }
+        <p>{{ title(receipt) }}</p>
+        <strong>{{ receipt.driver }} {{ receipt.distinguishingLabel }}</strong>
+        · {{ receipt.typeName }} · {{ displayDay(receipt.input.date) }} · Block
+        {{ receipt.input.block }}
+        <small> · {{ receipt.requestId.slice(0, 8) }}</small>
+      </div>
+      <app-button [uts]="true" variant="outline" (click)="open(receipt)"
+        >View submission</app-button
+      >
+    </div>
+  }
+  @if (draft.loading()) {
+    <p role="status">Checking drivers and DPM types…</p>
+  } @else if (draft.failed()) {
+    <app-notice
+      message="Couldn’t load drivers and DPM types. Your draft is still here."
+      [failure]="true"
+    >
+      <app-button [uts]="true" variant="outline" (click)="draft.load()">Retry</app-button>
+    </app-notice>
+  } @else {
+    @if (draft.notice()) {
+      <app-notice [message]="draft.notice()" />
+    }
+    @if (draft.undoDraft()) {
+      <app-notice message="Draft cleared.">
+        <app-button [uts]="true" variant="outline" (click)="draft.undo()">Undo</app-button>
+      </app-notice>
+    }
+    @if (!draft.drivers().length || !draft.types().length) {
+      <app-notice
+        [message]="
+          !draft.drivers().length ? 'No drivers available.' : 'No active DPM types available.'
+        "
+        [failure]="true"
+      >
+        <app-button [uts]="true" variant="outline" (click)="draft.load()">Retry</app-button>
+      </app-notice>
+    }
+    <form
+      class="stack"
+      [formGroup]="draft.form"
+      (ngSubmit)="submit()"
+      autocomplete="off"
+      novalidate
+    >
+      <div class="choices">
+        <app-identity-lookup
+          label="Driver"
+          inputId="driver"
+          placeholder="Search by name"
+          [searchIcon]="true"
+          [options]="draft.drivers()"
+          formControlName="recipientId"
+        />
+        <app-identity-lookup
+          label="DPM type"
+          inputId="type"
+          placeholder="Select a type"
+          [options]="draft.types()"
+          formControlName="typeId"
+        />
+      </div>
+      <div class="shift">
+        <app-service-date inputId="date" formControlName="date" />
+        <app-form-field
+          label="Block"
+          id="block"
+          placeholder="11"
+          formControlName="block"
+          [maxLength]="5"
+        />
+        <app-form-field
+          label="Location"
+          id="location"
+          placeholder="OFF"
+          formControlName="location"
+          [maxLength]="5"
+        />
+        <app-form-field
+          label="Start"
+          id="startTime"
+          placeholder="0600"
+          format="time"
+          formControlName="startTime"
+        />
+        <app-form-field
+          label="End"
+          id="endTime"
+          placeholder="1000"
+          format="time"
+          formControlName="endTime"
+        />
+      </div>
+      <div>
+        <div class="group between">
+          <label for="notes">Notes <small>(optional)</small></label>
+          <small class="numbers" id="count"
+            >{{ draft.form.controls.notes.value?.length ?? 0 }} / 250</small
+          >
+        </div>
+        <textarea
+          class="control"
+          id="notes"
+          formControlName="notes"
+          rows="3"
+          maxlength="250"
+          aria-describedby="notesHint count"
+          placeholder="e.g. Missed the turn at the hospital stop."
+        ></textarea>
+        <small id="notesHint">Drivers see these notes after approval. Exports include them.</small>
+      </div>
+      <div class="group between actions">
+        <app-button
+          [uts]="true"
+          [disabled]="draft.form.pristine"
+          variant="ghost"
+          (click)="draft.clear()"
+          >Clear draft</app-button
+        >
+        <app-button [uts]="true" type="submit" [disabled]="loading()">Send for review</app-button>
+      </div>
+    </form>
+  }
+}

@@ -10,7 +10,7 @@
 
 ---
 
-**Planning status · No implementation started.** This is the cross-repository sequence and acceptance plan. The first two bounded work packages have detailed execution plans. Later milestones specify dependencies, code ownership, fixtures and exit tests. Expand each into its own test-first execution plan against the resulting code before starting that milestone. Do not treat this document as a deployment instruction.
+**Milestones 0 and 1 complete locally.** See the [implementation progress](redesign-progress.md) for paired commits, checks and remaining work. This is the cross-repository sequence and acceptance plan. The first two bounded work packages have detailed execution plans. Later milestones specify dependencies, code ownership, fixtures and exit tests. Expand each into its own test-first execution plan against the resulting code before starting that milestone. Do not treat this document as a deployment instruction.
 
 [Authoritative behavior](../../WORKFLOWS.md) · [Visual system](../../DESIGN.md) · [Acceptance scenarios](../../HANDOFF.md#acceptance-scenarios) · [Evidence](../../reviews/2026-12-25-uts-dpm/README.md)
 
@@ -42,11 +42,11 @@ Use separate implementation worktrees from the verified main refs. Keep the curr
 
 For paths below, **A** means F’s `src/app/`, **K** means B’s `src/main/kotlin/com/tunjicus/utsdpm/` and **T** means B’s `src/test/kotlin/com/tunjicus/utsdpm/`. New file names are proposals. Run shell commands in the specified repository root. Never use the currently checked-out email experiment or older feature branches as the backend baseline.
 
-- [ ] In each repo run `git status --short --branch`, `git rev-parse main origin/main` and `git log -1 --oneline main`. In B, run `git diff --stat origin/main..main` and `git diff --exit-code origin/main..main -- src`. Expect no backend source difference at the recorded refs. Reconcile changed bases before coding. Ensure the bootstrap fix is carried into the integration history.
-- [ ] Record baseline SHAs and results in F’s new `docs/superpowers/plans/redesign-progress.md`. Track milestone, paired SHAs, schema version, tests, deviations and next dependency. Record no credentials, staff data or live results. Start a separate commit for each verified work package and keep the two SHAs together in the record.
-- [ ] Run the local baseline commands below. Separate existing failures from new regressions. Resolve a setup problem rather than lowering a coverage threshold. Require an actual executed test count.
-- [ ] Confirm the baseline tests have isolated dependencies before running them. Keep live mail, WhenToWork and production data disconnected. Never seed a production copy or use the owner's saved connection. Plan the connected environment here and build it in 2C. Neither starting package needs a running service pair.
-- [ ] Walk through [all five handoff scenarios](../../HANDOFF.md#acceptance-scenarios) on paper with the fixture set below. Record the expected request states, permission checks and balance transitions prior to freezing contracts.
+- [x] In each repo run `git status --short --branch`, `git rev-parse main origin/main` and `git log -1 --oneline main`. In B, run `git diff --stat origin/main..main` and `git diff --exit-code origin/main..main -- src`. Expect no backend source difference at the recorded refs. Reconcile changed bases before coding. Ensure the bootstrap fix is carried into the integration history.
+- [x] Record baseline SHAs and results in F’s new `docs/superpowers/plans/redesign-progress.md`. Track milestone, paired SHAs, schema version, tests, deviations and next dependency. Record no credentials, staff data or live results. Start a separate commit for each verified work package and keep the two SHAs together in the record.
+- [x] Run the local baseline commands below. Separate existing failures from new regressions. Resolve a setup problem rather than lowering a coverage threshold. Require an actual executed test count.
+- [x] Confirm the baseline tests have isolated dependencies before running them. Keep live mail, WhenToWork and production data disconnected. Never seed a production copy or use the owner's saved connection. Plan the connected environment here and build it in 2C. Neither starting package needs a running service pair.
+- [x] Walk through [all five handoff scenarios](../../HANDOFF.md#acceptance-scenarios) on paper with the fixture set below. Record the expected request states, permission checks and balance transitions prior to freezing contracts.
 
 ### Commands for the implementation worktrees
 
@@ -87,9 +87,9 @@ Use synthetic references throughout. Keep fixtures consistent between suites thr
 
 ## 1 · Two independent first packages
 
-- [ ] **1F.** Run the [Angular foundations plan](2026-12-25-01-angular-foundations.md). Demonstrate that zero is visible, a missing amount is unavailable and a production build lacks both the old and new demo code. Keep current screens functional.
-- [ ] **1B.** Run the [database baseline plan](2026-12-25-02-database-baseline.md). Establish a clean SQL boot and an explicit legacy dataset under Testcontainers. Keep a frozen baseline even after bootstrap scripts evolve.
-- [ ] Record both results. Branch from verified results for each dependent workstream. A passing design guide alone cannot satisfy either package.
+- [x] **1F.** Run the [Angular foundations plan](2026-12-25-01-angular-foundations.md). Demonstrate that zero is visible, a missing amount is unavailable and a production build lacks both the old and new demo code. Keep current screens functional.
+- [x] **1B.** Run the [database baseline plan](2026-12-25-02-database-baseline.md). Establish a clean SQL boot and an explicit legacy dataset under Testcontainers. Keep a frozen baseline even after bootstrap scripts evolve.
+- [x] Record both results. Branch from verified results for each dependent workstream. A passing design guide alone cannot satisfy either package.
 
 ## 2 · Build the common behavior before switching screens
 

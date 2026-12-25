@@ -1,6 +1,6 @@
 # UTS DPM · Implementation handoff
 
-**December 25, 2026 · Design consolidation complete · Production implementation has not started**
+**December 25, 2026 · Design consolidation complete · [Implementation underway](superpowers/plans/redesign-progress.md)**
 
 Read [Product](PRODUCT.md), [Workflows](WORKFLOWS.md) and [Design](DESIGN.md) together. This is the bridge from decisions to verification. The [independent critique](reviews/2026-12-25-uts-dpm/README.md) explains the evidence behind each change. Its 27/40 score belongs to the reviewed prototypes. No new score, staff study, delivery test or production migration is implied.
 

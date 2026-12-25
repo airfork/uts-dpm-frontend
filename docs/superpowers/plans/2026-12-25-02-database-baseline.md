@@ -10,14 +10,16 @@
 
 ---
 
+Completed locally. See [verification results and deviations](redesign-progress.md#1--foundation-work).
+
 Run after milestone 0 of the [redesign plan](2026-12-25-redesign-implementation.md), before any migration. Compare [balance policy](../../WORKFLOWS.md#balances-and-history) and [scenario 2](../../HANDOFF.md#2-a-balance-survives-administrative-changes). All commands below are planned from the **backend** worktree root. Only test files change. Do not start Compose, use a personal database, copy a production dump or send mail.
 
 ## Task 1 · Exercise the SQL path
 
 Create `src/test/kotlin/com/tunjicus/utsdpm/LegacySqlBaselineTest.kt` and `src/test/resources/legacy/records.sql`. Keep `db_scripts/init.sql` and its include targets unchanged. The bootstrap uses absolute psql includes, so reproduce the container paths and fail on the first SQL error.
 
-- [ ] Verify Java 21 and a reachable local Docker engine with `./mvnw --version` and `docker info --format '{{.ServerVersion}}'`. Use an isolated test environment with the existing dependencies and image available.
-- [ ] Freeze the legacy bootstrap under test resources once. Extract the pinned init file and its includes, excluding the old account seed. Give the three accounts synthetic identities and unusable passwords. Check that the target directory is new. Leave it frozen when the application SQL changes.
+- [x] Verify Java 21 and a reachable local Docker engine with `./mvnw --version` and `docker info --format '{{.ServerVersion}}'`. Use an isolated test environment with the existing dependencies and image available.
+- [x] Freeze the legacy bootstrap under test resources once. Extract the pinned init file and its includes, excluding the old account seed. Give the three accounts synthetic identities and unusable passwords. Check that the target directory is new. Leave it frozen when the application SQL changes.
 
 ```sh
 base=35e94444415c8fb1f2fe78fc121c2680171ed229
@@ -27,7 +29,7 @@ mkdir "$dest" && git archive "$base" db_scripts/init.sql db_scripts/scripts \
   ':!db_scripts/scripts/insert_users.sql' ':!db_scripts/scripts/create_old_user_dpms.sql' | tar -x -C "$dest"
 ```
 
-- [ ] Create `src/test/resources/legacy/35e9444/db_scripts/scripts/insert_users.sql` with the same ID, manager and role relationships. Confirm that all 15 includes now resolve. Compare the other 14 files and init file byte for byte against the pinned revision.
+- [x] Create `src/test/resources/legacy/35e9444/db_scripts/scripts/insert_users.sql` with the same ID, manager and role relationships. Confirm that all 15 includes now resolve. Compare the other 14 files and init file byte for byte against the pinned revision.
 
 ```sql
 INSERT INTO users (managerid, username, password, firstname, lastname, fulltime, changed, points, added)
@@ -37,7 +39,7 @@ VALUES (1, 'admin@example.invalid', 'disabled', 'Test', 'Admin', false, true, 0,
 INSERT INTO user_roles (user_id, role_id) VALUES (1, 1), (2, 2), (3, 3);
 ```
 
-- [ ] Add the test below, initially omitting the single `psql("-f", "/tmp/records.sql")` line. Create the SQL fixture as specified immediately below it.
+- [x] Add the test below, initially omitting the single `psql("-f", "/tmp/records.sql")` line. Create the SQL fixture as specified immediately below it.
 
 ```kotlin
 package com.tunjicus.utsdpm
@@ -131,15 +133,15 @@ INSERT INTO auto_submissions (submitted) VALUES
   (TIMESTAMPTZ '2026-12-25 05:00:00+00');
 ```
 
-- [ ] Run `./mvnw -Dtest=LegacySqlBaselineTest test`. Expect the four-row assertion to fail with no fixture records. Compilation, startup or a psql error is a blocker, never the expected red result.
-- [ ] Restore the omitted fixture load line after copying the file. Run the same command twice. Both runs must pass from fresh databases. Keep the two ambiguous ignored states as raw flags and retain +120 exactly.
-- [ ] Run `git add src/test/kotlin/com/tunjicus/utsdpm/LegacySqlBaselineTest.kt src/test/resources/legacy/35e9444 src/test/resources/legacy/records.sql`. Review the staged test and fixtures for unrelated changes and copied login data. Then run `git commit -m "test: capture SQL bootstrap and retained DPM facts"`.
+- [x] Run `./mvnw -Dtest=LegacySqlBaselineTest test`. Expect the four-row assertion to fail with no fixture records. Compilation, startup or a psql error is a blocker, never the expected red result.
+- [x] Restore the omitted fixture load line after copying the file. Run the same command twice. Both runs must pass from fresh databases. Keep the two ambiguous ignored states as raw flags and retain +120 exactly.
+- [x] Run `git add src/test/kotlin/com/tunjicus/utsdpm/LegacySqlBaselineTest.kt src/test/resources/legacy/35e9444 src/test/resources/legacy/records.sql`. Review the staged test and fixtures for unrelated changes and copied login data. Then run `git commit -m "test: capture SQL bootstrap and retained DPM facts"`.
 
 ## Task 2 · Distinguish full-time conversion from bulk reset
 
 Modify `src/test/kotlin/com/tunjicus/utsdpm/services/UserServiceTest.kt`. Use its current imports and the inherited fixtures in `BaseIntegrationTest.kt`. Keep the existing tests. The two accounts have identical starting balances and records. Flush and clear around bulk updates so the assertions read persisted state.
 
-- [ ] Add this method inside the class, initially omitting only `userService.resetPointBalances()`.
+- [x] Add this method inside the class, initially omitting only `userService.resetPointBalances()`.
 
 ```kotlin
   @Test
@@ -183,9 +185,9 @@ Modify `src/test/kotlin/com/tunjicus/utsdpm/services/UserServiceTest.kt`. Use it
   }
 ```
 
-- [ ] Run `./mvnw -Dtest=UserServiceTest#legacyBalancePaths test`. Expect the post-reset balance assertion on the second account to see +4 rather than 0.
-- [ ] Restore the reset call and rerun. Require success for both flag pairs on each account. If the baseline differs, report the discrepancy before changing expectations.
-- [ ] Run `./mvnw -Dtest=LegacySqlBaselineTest,UserServiceTest test`, then `./mvnw verify`. Require passing tests and the existing JaCoCo check. Record both results and the tested commit. Keep baseline failures separate from new regressions.
-- [ ] Run `git add src/test/kotlin/com/tunjicus/utsdpm/services/UserServiceTest.kt` and `git commit -m "test: distinguish conversion from bulk reset"` after reviewing the staged diff.
+- [x] Run `./mvnw -Dtest=UserServiceTest#legacyBalancePaths test`. Expect the post-reset balance assertion on the second account to see +4 rather than 0.
+- [x] Restore the reset call and rerun. Require success for both flag pairs on each account. If the baseline differs, report the discrepancy before changing expectations.
+- [x] Run `./mvnw -Dtest=LegacySqlBaselineTest,UserServiceTest test`, then `./mvnw verify`. Require passing tests and the existing JaCoCo check. Record both results and the tested commit. Keep baseline failures separate from new regressions.
+- [x] Run `git add src/test/kotlin/com/tunjicus/utsdpm/services/UserServiceTest.kt` and `git commit -m "test: distinguish conversion from bulk reset"` after reviewing the staged diff.
 
 **Exit evidence.** Record the backend SHA and test results in the execution handoff. Keep the legacy bootstrap inputs pinned to this baseline for the subsequent populated upgrade rehearsal, even if the current clean-install scripts change. This slice proves a starting state only. It does not verify migration, historical reasons, approval concurrency, reversal notifications or live database compatibility.

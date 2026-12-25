@@ -10,7 +10,9 @@
 
 ---
 
-Start after milestone 0 of the [program plan](2026-12-25-redesign-implementation.md), independently of the [database baseline](2026-12-25-02-database-baseline.md). These instructions are for future execution. Run from the frontend root with the milestone's installed dependencies and checked-in design assets available. Recheck main `18f1389` against [Design](../../DESIGN.md), [balance rules](../../WORKFLOWS.md#balances-and-history) and [handoff](../../HANDOFF.md).
+Completed locally. See [verification results and deviations](redesign-progress.md#1--foundation-work).
+
+Start after milestone 0 of the [program plan](2026-12-25-redesign-implementation.md), independently of the [database baseline](2026-12-25-02-database-baseline.md). Run from the frontend root with the milestone's installed dependencies and checked-in design assets available. Recheck main `18f1389` against [Design](../../DESIGN.md), [balance rules](../../WORKFLOWS.md#balances-and-history) and [handoff](../../HANDOFF.md).
 
 ## File map and boundaries
 
@@ -27,7 +29,7 @@ Main already registers `/design-preview` without a build boundary. Preserve it l
 
 ### Task 1 · Signed point display
 
-- [ ] Add `src/app/shared/pipes/signed-points.pipe.spec.ts`.
+- [x] Add `src/app/shared/pipes/signed-points.pipe.spec.ts`.
 
 ```ts
 import { SignedPointsPipe } from './signed-points.pipe';
@@ -44,8 +46,8 @@ describe('SignedPointsPipe', () => {
 });
 ```
 
-- [ ] Run `npm run test:headless -- --include=src/app/shared/pipes/signed-points.pipe.spec.ts`. Expect the compiler to report the missing pipe import. A browser or runner error is a setup failure.
-- [ ] Add `src/app/shared/pipes/signed-points.pipe.ts`. Do not clamp historical amounts or use truthiness to decide availability.
+- [x] Run `npm run test:headless -- --include=src/app/shared/pipes/signed-points.pipe.spec.ts`. Expect the compiler to report the missing pipe import. A browser or runner error is a setup failure.
+- [x] Add `src/app/shared/pipes/signed-points.pipe.ts`. Do not clamp historical amounts or use truthiness to decide availability.
 
 ```ts
 import { Pipe, PipeTransform } from '@angular/core';
@@ -60,8 +62,8 @@ export class SignedPointsPipe implements PipeTransform {
 }
 ```
 
-- [ ] Run `npm run test:headless -- --include=src/app/shared/pipes/signed-points.pipe.spec.ts`. Expect ten passing examples. Confirm both legacy pipes are untouched.
-- [ ] Commit the two files only.
+- [x] Run `npm run test:headless -- --include=src/app/shared/pipes/signed-points.pipe.spec.ts`. Expect ten passing examples. Confirm both legacy pipes are untouched.
+- [x] Commit the two files only.
 
 ```sh
 git add src/app/shared/pipes/signed-points.pipe{,.spec}.ts
@@ -70,7 +72,7 @@ git commit -m "Add signed point display for redesigned Angular views"
 
 ### Task 2 · Development entry and production exclusion
 
-- [ ] Add `tests/check-gallery-build.cjs`. Inspect all emitted JS, including lazy chunks, and the production build input graph.
+- [x] Add `tests/check-gallery-build.cjs`. Inspect all emitted JS, including lazy chunks, and the production build input graph.
 
 ```js
 const assert = require('node:assert/strict');
@@ -92,8 +94,8 @@ for (const name of scripts) {
 }
 ```
 
-- [ ] Run `npm run build:prod -- --stats-json && node tests/check-gallery-build.cjs`. On main, expect the assertion to catch the existing design-preview import. Missing metadata or a failed build is a setup failure.
-- [ ] Add `tests/e2e/foundations.spec.ts`. Use the existing Playwright configuration on port 4200 with a fresh development server. No login, API fixture or external font host is needed.
+- [x] Run `npm run build:prod -- --stats-json && node tests/check-gallery-build.cjs`. On main, expect the assertion to catch the existing design-preview import. Missing metadata or a failed build is a setup failure.
+- [x] Add `tests/e2e/foundations.spec.ts`. Use the existing Playwright configuration on port 4200 with a fresh development server. No login, API fixture or external font host is needed.
 
 ```ts
 import { test, expect } from '@playwright/test';
@@ -123,8 +125,8 @@ for (const width of [320, 390, 768, 1280]) {
 }
 ```
 
-- [ ] Run `CI=1 npm run e2e -- tests/e2e/foundations.spec.ts --retries=0 --max-failures=1`. Expect no gallery fixture. Free port 4200 before starting the command.
-- [ ] Create `src/app/preview.routes.ts` with the following contents. In `src/app/app.routes.ts` import `PREVIEW_ROUTES` from `./preview.routes` and replace just the current `design-preview` route object with `...PREVIEW_ROUTES,`. Leave the users, errors and final wildcard entries in their current order.
+- [x] Run `CI=1 npm run e2e -- tests/e2e/foundations.spec.ts --retries=0 --max-failures=1`. Expect no gallery fixture. Free port 4200 before starting the command.
+- [x] Create `src/app/preview.routes.ts` with the following contents. In `src/app/app.routes.ts` import `PREVIEW_ROUTES` from `./preview.routes` and replace just the current `design-preview` route object with `...PREVIEW_ROUTES,`. Leave the users, errors and final wildcard entries in their current order.
 
 ```ts
 import { Route } from '@angular/router';
@@ -132,7 +134,7 @@ import { Route } from '@angular/router';
 export const PREVIEW_ROUTES: Route[] = [];
 ```
 
-- [ ] Create `src/app/preview.routes.development.ts` with both local demos.
+- [x] Create `src/app/preview.routes.development.ts` with both local demos.
 
 ```ts
 import { Route } from '@angular/router';
@@ -151,7 +153,7 @@ export const PREVIEW_ROUTES: Route[] = [
 ];
 ```
 
-- [ ] In `angular.json` add the following member to `projects.uts-dpm.architect.build.configurations.development`. Keep all current development settings and the separate production environment replacement. The existing serve target already selects development.
+- [x] In `angular.json` add the following member to `projects.uts-dpm.architect.build.configurations.development`. Keep all current development settings and the separate production environment replacement. The existing serve target already selects development.
 
 ```json
 "fileReplacements": [
@@ -162,7 +164,7 @@ export const PREVIEW_ROUTES: Route[] = [
 ]
 ```
 
-- [ ] Create `src/app/design-preview/foundations.component.ts`. Keep the theme override local to the fixture. Reuse [system.css](../../design-system/system.css) directly in the lazy component. Its relative font URL resolves to the bundled Source Sans 3 asset. Retain [OFL.txt](../../design-system/OFL.txt). No global style import, sample data service or guide JavaScript.
+- [x] Create `src/app/design-preview/foundations.component.ts`. Keep the theme override local to the fixture. Reuse [system.css](../../design-system/system.css) directly in the lazy component. Its relative font URL resolves to the bundled Source Sans 3 asset. Retain [OFL.txt](../../design-system/OFL.txt). No global style import, sample data service or guide JavaScript.
 
 ```ts
 import { Component, signal, ViewEncapsulation } from '@angular/core';
@@ -195,16 +197,16 @@ export class FoundationsComponent {
 }
 ```
 
-- [ ] Run `CI=1 npm run e2e -- tests/e2e/foundations.spec.ts --retries=0`. Expect four passes. At `npm start`, manually check both local demos, keyboard focus, the browser's dark preference and a saved theme override. Return to the existing login view. Verify its colors, font and layout match the baseline.
-- [ ] Run `npm run build:prod -- --stats-json && node tests/check-gallery-build.cjs`. Expect exit 0. In **both** hosting jobs replace the existing install and build step with the following step immediately before the Firebase action. Leave triggers and destinations unchanged. The action must publish the checked `dist/uts-dpm/browser` without rebuilding. Keep stats outside that directory.
+- [x] Run `CI=1 npm run e2e -- tests/e2e/foundations.spec.ts --retries=0`. Expect four passes. At `npm start`, manually check both local demos, keyboard focus, the browser's dark preference and a saved theme override. Return to the existing login view. Verify its colors, font and layout match the baseline.
+- [x] Run `npm run build:prod -- --stats-json && node tests/check-gallery-build.cjs`. Expect exit 0. In **both** hosting jobs replace the existing install and build step with the following step immediately before the Firebase action. Leave triggers and destinations unchanged. The action must publish the checked `dist/uts-dpm/browser` without rebuilding. Keep stats outside that directory.
 
 ```yaml
 - run: npm ci --legacy-peer-deps && npm run build:prod -- --stats-json && node tests/check-gallery-build.cjs
 ```
 
-- [ ] Inspect both job definitions. Verify deployment depends on successful completion of the check, with no error suppression or intervening build. Test the failure path locally using the original preview import and then restore the isolated route. Never trigger a live deploy to test this change.
-- [ ] Run `npm run lint && npm run typecheck && npm run test:headless && node docs/design-system/check.cjs`. Resolve regressions against milestone 0 without modifying unrelated screens.
-- [ ] Commit the development route, sample and tests together. Record the tested revision and outcomes in the program handoff. No merge or deployment in this slice.
+- [x] Inspect both job definitions. Verify deployment depends on successful completion of the check, with no error suppression or intervening build. Test the failure path locally using the original preview import and then restore the isolated route. Never trigger a live deploy to test this change.
+- [x] Run `npm run lint && npm run typecheck && npm run test:headless && node docs/design-system/check.cjs`. Resolve regressions against milestone 0 without modifying unrelated screens.
+- [x] Commit the development route, sample and tests together. Record the tested revision and outcomes in the program handoff. No merge or deployment in this slice.
 
 ```sh
 git add angular.json src/app/app.routes.ts src/app/preview.routes{,.development}.ts

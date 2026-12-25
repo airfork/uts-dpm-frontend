@@ -82,6 +82,9 @@
 .uts :where(h1, h2, h3, p, fieldset) {
   margin: 0;
 }
+.uts :is(h1, h2) {
+  font-weight: 700;
+}
 .uts h1 {
   font-size: var(--title);
   line-height: 1.2;

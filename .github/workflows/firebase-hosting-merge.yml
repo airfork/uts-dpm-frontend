@@ -15,7 +15,10 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-      - run: 'npm ci --legacy-peer-deps && npm run build:prod'
+      - run: npm ci --legacy-peer-deps
+      - run: npm run build:prod -- --stats-json
+      - name: Check production bundle for development previews
+        run: node tests/check-gallery-build.cjs
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'

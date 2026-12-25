@@ -80,7 +80,13 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true,
-              "namedChunks": true
+              "namedChunks": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/preview.routes.ts",
+                  "with": "src/app/preview.routes.development.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

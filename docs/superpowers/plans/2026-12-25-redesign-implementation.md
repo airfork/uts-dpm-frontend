@@ -10,7 +10,7 @@
 
 ---
 
-**Milestones 0 through 3 verified on the redesign branches.** See the [implementation progress](redesign-progress.md) for paired commits, checks and remaining work. This is the cross-repository sequence and acceptance plan. The completed milestones have detailed execution plans. Later milestones specify dependencies, code ownership, fixtures and exit tests. Expand each into its own test-first execution plan against the resulting code before starting that milestone. Do not treat this document as a deployment instruction.
+**Milestones 0 through 4A verified on the redesign branches.** See the [implementation progress](redesign-progress.md) for paired commits, checks and remaining work. This is the cross-repository sequence and acceptance plan. The completed milestones have detailed execution plans. Later milestones specify dependencies, code ownership, fixtures and exit tests. Expand each into its own test-first execution plan against the resulting code before starting that milestone. Do not treat this document as a deployment instruction.
 
 [Authoritative behavior](../../WORKFLOWS.md) · [Visual system](../../DESIGN.md) · [Acceptance scenarios](../../HANDOFF.md#acceptance-scenarios) · [Evidence](../../reviews/2026-12-25-uts-dpm/README.md)
 
@@ -135,6 +135,8 @@ See the [completed milestone plan](2026-12-25-03-milestone-2.md) and [verificati
 - [x] Run B’s `./mvnw test -Dtest=UserDpmServiceTest,DpmControllerTest,SubmissionReceiptTest` and F’s `npm run e2e -- tests/e2e/dpm-creation.spec.ts tests/e2e/decision-recovery.spec.ts --workers=1`. Demonstrate the first workflow with a lost response and a restarted service. Inspect the database and sink for one event, one effect and one notification. Do not advance on UI-only success.
 
 ## 4 · Account access and administration
+
+- [x] [4A · Setup, reset and account mail](2026-12-25-05-account-access.md) verified against the paired API. See [results and dependency disposition](redesign-progress.md#4a--setup-reset-and-account-mail). The cross-package tests below remain open for 4B through 4D.
 
 Split the following into separate paired changes. Finish the session and authorization work before exposing new data. Keep Admin as a separate permission even when an admin has an assigned roster.
 

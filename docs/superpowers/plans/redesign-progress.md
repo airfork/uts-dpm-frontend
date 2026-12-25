@@ -207,8 +207,68 @@ CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
 
 12 focused cases and 58 total passed. The full run had zero retries and zero skips. The disposable launcher was stopped after verification.
 
+## 4A · Setup, reset and account mail
+
+The [account access plan](2026-12-25-05-account-access.md) starts at frontend `06ceaf0` and backend `58091fd`. Use Angular `4c3ba94` and Spring Boot `2a557e2` together. The paired launcher requires schema and fixture 3.
+
+### Access behavior
+
+- The login screen leads to a public request form. Unknown, disabled, ambiguous and throttled addresses receive the same response. Requests have a 75 ms minimum response time, with delivery handled separately. Public and admin resends each have a sliding allowance of three per normalized address and 100 total per hour. Each pool is independent to preserve admin capacity. Initial invitations are outside the resend limits. These values are implementation defaults. They should be reviewed against operational volume.
+- Creating a user queues optional setup in the same transaction. Admins can resend the appropriate invitation or reset link. The obsolete reset GET and temporary-password templates are gone. The signed-in profile uses account ID for self checks. Profile edits submit only changed fields. An address edit must carry the original address revision. A stale or missing revision returns 409 and preserves the draft. This matters because a stale form previously restored the wrong recovery mailbox.
+- The worker rechecks the current enabled account, purpose, address and credential revisions. A link expires seven days after setup dispatch or one hour after reset dispatch. A pending job already past its window cannot be revived. A visit consumes nothing. Multiple valid links can coexist within the limits. One successful save invalidates every alternative, including jobs in flight, and all prior sessions. Normalized legacy collisions are preserved for reconciliation and blocked for recovery. Exact sign-ins remain possible. A fallback sign-in requires a unique normalized match, including disabled rows in the count.
+- The browser removes the link fragment before routing. The server stores a digest. Provider tracking is disabled on access mail. A send with uncertain acceptance stays unconfirmed and is never automatically retried. Expired link material is pruned by the worker. Opening the link while signed in requires an explicit choice with a warning about edits in other tabs.
+- Only an allowlisted internal bookmark, expiry and optional owner ID survive a same-tab reload for up to 30 minutes. Private drafts remain in memory. In another tab the original destination stays with the original tab. Legacy users still on a temporary password must change it, then sign in again. Prior JWTs without the credential revision also require sign-in at cutover. New passwords must be nonblank, at least eight characters and fit the BCrypt 72-byte input limit.
+
+### Dependency disposition
+
+- The two [pgJDBC](https://github.com/advisories/GHSA-98qh-xjc8-98pq) [alerts](https://github.com/advisories/GHSA-j92g-9f8w-j867) are addressed by 42.7.15. [JJWT has no patched version listed](https://github.com/advisories/GHSA-j78m-9g88-c867). Nimbus JOSE+JWT 10.11.1 replaces it with signed-only verification. The dependency tree and final jar were checked. These checks cover the reported Maven coordinates. Other transitive dependencies have not undergone a full security audit.
+- Thirteen more open GitHub alerts, including all seven flagged critical, refer to `golang.org/x/crypto` at `go.mod`. GitHub’s dependency graph SBOM lists Go packages. The GitHub main tree and both local branches have no Go source, module or checksum files. The main commits API returns no history for that path. There is no matching artifact to upgrade in this Maven project. The origin of the graph entries is unresolved. No alerts were dismissed. Branch changes do not update default-branch alerts.
+- Frontend Dependabot is disabled. The npm audit went from 89 affected packages including seven critical to one development-only high package. The production audit reports zero. Angular stays on 21. The remaining `tar@7.5.24` is used by Angular CLI via pacote and node-gyp. A [patched major](https://github.com/advisories/GHSA-9239-v992-p74f) removes the extraction stream API used by pacote. Do not force it. Avoid untrusted archives and recheck when compatible CLI tooling is available. Revisit package overrides with the next toolchain update.
+
+### Reproduction
+
+Use Node 22.14.0, Java 21 and Docker as in 2C. Use a separate copy of the same backend files for the paired server because Maven clean removes its control socket.
+
+```sh
+# Backend
+./mvnw test -Dtest=UserServiceTest,UserControllerTest,AuthServiceTest,AuthControllerTest,UserDpmServiceTest
+./mvnw clean verify
+./mvnw dependency:tree '-Dincludes=org.postgresql:postgresql,com.nimbusds:nimbus-jose-jwt,io.jsonwebtoken:*'
+git diff --cached --check
+git diff --check 58091fd..HEAD
+
+# Frontend
+npm ci
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+npm ls --all
+npm audit --omit=dev
+npm audit --json
+git diff --cached --check
+git diff --check 06ceaf0..HEAD
+
+# After ./paired.sh start in the separate backend checkout
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- tests/e2e/login.spec.ts tests/e2e/administration.spec.ts --workers=1
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+52 focused backend tests and 191 total passed with zero skips. JaCoCo passed. The final jar excludes paired code, retired access templates and JJWT. The Angular suite passed 790 tests with 78.23% line coverage. Type checks, lint, formatting, package tree, guide, license comparison, production build and gallery exclusion passed. The existing 7.19 kB editor stylesheet exceeds the 4 kB warning level. No budgets changed. The full npm audit exits 1 for the development dependency above. The paired tests passed all 11 focused scenarios and all 63 Chromium cases, with retries disabled on the full run. The launcher was stopped.
+
+The paired tests use PostgreSQL, real sign-in and a recording transport. They cover optional setup, mailbox scanner visits, two valid alternatives, pre-save sign-in, expiry at the exact hour, service restart, reauthentication, address conflicts in two tabs, old mailbox links and revocation of existing bearers. Backend tests also cover the seven-day boundary, simultaneous saves, quota isolation, stale dispatch, disabled accounts and ambiguous delivery. Reviewed rendered forms in Chromium at 320, 768 and 1280 px across both appearances and rendered both emails at 320 and 768 px. Email content uses explicit light surfaces. Physical devices, screen reader speech and live inbox clients remain release checks.
+
 ## Next dependency
 
-Prepare [4A · Setup, reset and mail](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Prove that requesting a reset leaves the current password usable and that only one save can consume a link. Continue with the roster and read-only history before adjustments, reversal and administrative jobs.
+Prepare [4B · Roster and read-only history](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Keep manager history scoped to current assignments and profile mutations admin-only. Retain address revision checks when introducing broader profile revision checks in 4C. Reversal remains admin-only in 4C. Bulk points commands and their legacy GET replacements remain in 4D.
 
-**Release boundary.** Coordinate the schema upgrade and frontend/backend cutover. Before release configure `APP_EMAIL_SUPPORT` with a staffed address for approvals without a usable manager contact. Without a contact the outbox holds delivery as unconfirmed. Reconcile uncertain deliveries before any resend. Only the local recording transport was used. No production migration, live provider delivery, preview, merge or deployment was performed.
+**Release boundary.** Before release verify the HTTPS application origin and the staffed `APP_EMAIL_SUPPORT` address for lost mailbox access. With no support configured the access email directs people to their manager. Use a coordinated schema 3 upgrade and cutover. No live account, production migration, Mailgun send, preview, PR, deployment or merge was used.

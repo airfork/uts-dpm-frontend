@@ -1,0 +1,47 @@
+app-foundations .gallery {
+  max-width: 62rem;
+  margin: auto;
+  padding: var(--space-6) var(--space-4);
+}
+app-foundations .gallery > :not(:first-child) {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-6);
+}
+app-foundations :is(.gallery-shift, .gallery-choices) {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+app-foundations .gallery-shift {
+  grid-template-columns: minmax(0, 1.65fr) repeat(4, minmax(0, 1fr));
+}
+app-foundations .gallery-values.stack {
+  align-self: start;
+  gap: var(--space-2);
+}
+app-foundations .gallery-values li {
+  padding: var(--space-2) var(--space-3);
+  background: var(--wash);
+  border-radius: var(--radius-control);
+}
+@media (max-width: 49rem) {
+  app-foundations .gallery-shift {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  app-foundations .gallery-shift app-service-date {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 40rem) {
+  app-foundations .gallery-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+app-foundations form {
+  container-type: inline-size;
+}
+@container (width < 16rem) {
+  app-foundations .gallery-shift {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

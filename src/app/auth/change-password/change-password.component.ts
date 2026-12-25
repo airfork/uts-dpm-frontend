@@ -45,7 +45,7 @@ export class ChangePasswordComponent implements OnInit {
       .subscribe((required) => {
         this.isLoading.set(false);
         if (!required) {
-          this.router.navigate(['/']).then(() => {
+          this.router.navigateByUrl(this.authService.destination()).then(() => {
             this.notificationService.showWarning('Cannot change password currently');
           });
         }
@@ -53,6 +53,7 @@ export class ChangePasswordComponent implements OnInit {
   }
 
   onSubmit() {
+    if (this.waitingForResponse()) return;
     this.waitingForResponse.set(true);
     this.authService
       .changePassword(this.formGroupToDto())
@@ -61,13 +62,14 @@ export class ChangePasswordComponent implements OnInit {
         next: () => {
           this.changePasswordFormGroup.reset();
           this.router
-            .navigate(['/'])
+            .navigateByUrl(this.authService.destination())
             .then(() => this.notificationService.showSuccess('Password has been changed'));
         },
         error: (error: HttpErrorResponse) => {
           this.waitingForResponse.set(false);
           const values = this.changePasswordFormGroup.value;
-          if (error.status === 401) {
+          if (error.status === 401) return;
+          if (error.status === 422 && error.error?.message === 'Current password is incorrect') {
             this.notificationService.showError('Current password is incorrect', 'Error');
             this.changePasswordFormGroup.reset({
               ...values,
@@ -85,7 +87,6 @@ export class ChangePasswordComponent implements OnInit {
             });
             this.currentPassword?.markAsTouched();
           } else {
-            console.error(error);
             this.notificationService.showError('Something went wrong. please try again', 'Error');
           }
         },

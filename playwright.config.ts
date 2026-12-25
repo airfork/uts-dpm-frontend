@@ -13,8 +13,8 @@ export default defineConfig({
   /* Test file glob patterns */
   testMatch: '**/*.spec.ts',
 
-  /* Run tests in files in parallel */
-  fullyParallel: true,
+  /* Paired tests share a single disposable database */
+  fullyParallel: false,
 
   /* Fail the build on CI if you accidentally left test.only in the source code */
   forbidOnly: !!process.env['CI'],
@@ -22,14 +22,11 @@ export default defineConfig({
   /* Retry on CI only */
   retries: process.env['CI'] ? 2 : 0,
 
-  /* Opt out of parallel tests on CI */
-  workers: process.env['CI'] ? 1 : undefined,
+  /* Serial execution is required even on a developer machine */
+  workers: 1,
 
   /* Reporter to use */
-  reporter: [
-    ['html', { outputFolder: 'playwright-report' }],
-    ['list']
-  ],
+  reporter: [['html', { outputFolder: 'playwright-report' }], ['list']],
 
   /* Shared settings for all the projects below */
   use: {
@@ -76,9 +73,9 @@ export default defineConfig({
 
   /* Run your local dev server before starting the tests */
   webServer: {
-    command: 'npm start',
+    command: 'npm start -- --no-watch',
     url: 'http://localhost:4200',
-    reuseExistingServer: !process.env['CI'],
+    reuseExistingServer: false,
     timeout: 120 * 1000,
   },
 });

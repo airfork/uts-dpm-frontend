@@ -17,12 +17,14 @@ describe('ChangePasswordComponent', () => {
 
   beforeEach(async () => {
     authServiceSpy = jasmine.createSpyObj('AuthService', [
+      'destination',
       'changePasswordRequired',
       'changePassword',
     ]);
     authServiceSpy.changePasswordRequired.and.returnValue(of(true));
     authServiceSpy.changePassword.and.returnValue(of(void 0));
 
+    authServiceSpy.destination.and.returnValue('/dpm?tab=new');
     notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
       'showSuccess',
       'showError',
@@ -30,8 +32,8 @@ describe('ChangePasswordComponent', () => {
       'showInfo',
     ]);
 
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
-    routerSpy.navigate.and.returnValue(Promise.resolve(true));
+    routerSpy = jasmine.createSpyObj('Router', ['navigateByUrl']);
+    routerSpy.navigateByUrl.and.returnValue(Promise.resolve(true));
 
     await TestBed.configureTestingModule({
       imports: [ChangePasswordComponent],
@@ -69,14 +71,14 @@ describe('ChangePasswordComponent', () => {
       expect(component.waitingForResponse()).toBe(false);
     });
 
-    it('should navigate to home if password change not required', fakeAsync(() => {
+    it('should navigate to the authorized destination if password change not required', fakeAsync(() => {
       authServiceSpy.changePasswordRequired.and.returnValue(of(false));
       const newFixture = TestBed.createComponent(ChangePasswordComponent);
       newFixture.detectChanges();
 
       tick();
 
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dpm?tab=new');
     }));
 
     it('should show warning if password change not required', fakeAsync(() => {
@@ -156,9 +158,9 @@ describe('ChangePasswordComponent', () => {
       expect(component.changePasswordFormGroup.get('currentPassword')?.value).toBeNull();
     });
 
-    it('should navigate to home on success', () => {
+    it('should navigate to the authorized destination on success', () => {
       component.onSubmit();
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dpm?tab=new');
     });
 
     it('should show success notification on success', fakeAsync(() => {
@@ -167,10 +169,11 @@ describe('ChangePasswordComponent', () => {
       expect(notificationServiceSpy.showSuccess).toHaveBeenCalledWith('Password has been changed');
     }));
 
-    it('should show error for incorrect current password (401)', () => {
+    it('should show error for incorrect current password (422)', () => {
       const error = new HttpErrorResponse({
-        status: 401,
-        statusText: 'Unauthorized',
+        status: 422,
+        error: { message: 'Current password is incorrect' },
+        statusText: 'Unprocessable Entity',
       });
       authServiceSpy.changePassword.and.returnValue(throwError(() => error));
 
@@ -183,10 +186,11 @@ describe('ChangePasswordComponent', () => {
       expect(component.waitingForResponse()).toBe(false);
     });
 
-    it('should reset current password on 401 error', () => {
+    it('should reset current password on 422 error', () => {
       const error = new HttpErrorResponse({
-        status: 401,
-        statusText: 'Unauthorized',
+        status: 422,
+        error: { message: 'Current password is incorrect' },
+        statusText: 'Unprocessable Entity',
       });
       authServiceSpy.changePassword.and.returnValue(throwError(() => error));
 
@@ -224,7 +228,7 @@ describe('ChangePasswordComponent', () => {
         'Something went wrong. please try again',
         'Error'
       );
-      expect(console.error).toHaveBeenCalledWith(error);
+      expect(console.error).not.toHaveBeenCalled();
     });
   });
 

@@ -8,7 +8,7 @@ Open [the component guide](design-system/index.html) in a browser. It runs local
 
 [Product and reading order](PRODUCT.md) · [Workflow specification](WORKFLOWS.md) · [Implementation handoff](HANDOFF.md)
 
-This document governs presentation. [system.css](design-system/system.css) owns token values. Use the workflow specification for behavior, permissions and copy when examples differ. The study log and root design system are historical. Reuse the existing Angular components selectively and verify their behavior in the development gallery.
+This document governs presentation. [system.css](design-system/system.css) imports the shared [theme tokens](design-system/theme.css). Use the workflow specification for behavior, permissions and copy when examples differ. The study log and root design system are historical. Reuse the existing Angular components selectively and verify their behavior in the development gallery.
 
 ## What stays consistent
 

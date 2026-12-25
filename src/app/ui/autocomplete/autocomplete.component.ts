@@ -52,7 +52,12 @@ export class AutocompleteComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
   disabled = false;
 
+  private committed = '';
+
   writeValue(value: string): void {
+    this.committed = value || '';
+    this.isOpen.set(false);
+    this.highlightedIndex.set(-1);
     this.inputValue.set(value || '');
   }
 
@@ -76,6 +81,9 @@ export class AutocompleteComponent implements ControlValueAccessor {
 
     if (!this.forceSelection()) {
       this.onChange(query);
+    } else if (this.committed) {
+      this.committed = '';
+      this.onChange('');
     }
 
     this.completeMethod.emit({ query });
@@ -93,24 +101,17 @@ export class AutocompleteComponent implements ControlValueAccessor {
 
   onInputBlur(): void {
     this.isFocused.set(false);
+    if (this.forceSelection() && this.inputValue() !== this.committed) {
+      this.inputValue.set('');
+      this.onChange('');
+    }
+    this.isOpen.set(false);
+    this.highlightedIndex.set(-1);
     this.onTouched();
-
-    // Delay to allow click on suggestion
-    setTimeout(() => {
-      if (this.forceSelection() && !this.suggestions().includes(this.inputValue())) {
-        // Only call onChange if the value is actually being cleared (was not already empty)
-        // This prevents marking the form dirty when user just focuses and blurs without typing
-        const currentValue = this.inputValue();
-        if (currentValue) {
-          this.inputValue.set('');
-          this.onChange('');
-        }
-      }
-      this.isOpen.set(false);
-    }, 200);
   }
 
   selectSuggestion(suggestion: string): void {
+    this.committed = suggestion;
     this.inputValue.set(suggestion);
     this.onChange(suggestion);
     this.selected.emit(suggestion);
@@ -120,6 +121,10 @@ export class AutocompleteComponent implements ControlValueAccessor {
 
   @HostListener('keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && event.repeat) {
+      event.preventDefault();
+      return;
+    }
     if (!this.isOpen()) return;
 
     const suggestions = this.suggestions();

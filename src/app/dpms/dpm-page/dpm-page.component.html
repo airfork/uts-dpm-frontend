@@ -42,6 +42,14 @@
       [class.tab-content-active]="active.new"
       [class.tab-content-hidden]="!active.new"
     >
+      @if (restored()) {
+        <p role="status">
+          Your unsent New DPM was restored. Select the driver again and review it before submitting.
+        </p>
+      }
+      @if (typeUnavailable()) {
+        <p role="alert">The previous type is unavailable. Choose another type.</p>
+      }
       <app-new-dpm
         [dpmGroups]="dpmGroups()"
         [isGroupsLoaded]="isGroupsLoaded()"

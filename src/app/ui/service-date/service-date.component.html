@@ -1,0 +1,75 @@
+<div class="field">
+  <label [for]="inputId()">{{ label() }}</label>
+  <div class="picker">
+    <input
+      #field
+      class="control"
+      [id]="inputId()"
+      type="text"
+      autocomplete="off"
+      placeholder="MM/DD/YYYY"
+      [value]="text()"
+      [disabled]="disabled()"
+      [attr.aria-invalid]="!!error"
+      [attr.aria-describedby]="error ? inputId() + '-error' : null"
+      (input)="edit(field.value)"
+      (blur)="blur()"
+      (keydown.arrowdown)="open($event)"
+    />
+    <button
+      type="button"
+      class="action icon trigger"
+      [disabled]="disabled()"
+      aria-haspopup="dialog"
+      [attr.aria-label]="'Choose ' + label().toLowerCase()"
+      (click)="open($event)"
+    >
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M7 3v4m10-4v4M3 10h18" />
+      </svg>
+    </button>
+  </div>
+  <span class="error" [id]="inputId() + '-error'" aria-live="polite">{{ error }}</span>
+</div>
+
+<dialog
+  #calendar
+  [attr.aria-label]="label() + ' calendar'"
+  (keydown.escape)="$event.stopPropagation()"
+  (close)="!calendar.open && active.set('')"
+>
+  @if (month(); as view) {
+    <div class="header">
+      <button type="button" class="action icon" aria-label="Previous month" (click)="moveMonth(-1)">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+      </button>
+      <strong aria-live="polite">{{ view.title }}</strong>
+      <button type="button" class="action icon" aria-label="Next month" (click)="moveMonth(1)">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+    </div>
+    <div class="days numbers" (keydown)="navigate($event)">
+      @for (weekday of ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']; track weekday) {
+        <span aria-hidden="true" class="muted">{{ weekday }}</span>
+      }
+      @for (day of view.days; track day.value) {
+        <button
+          type="button"
+          [attr.aria-label]="day.label"
+          [attr.aria-pressed]="day.value === selected()"
+          [style.grid-column-start]="$first ? view.first + 1 : null"
+          [attr.tabindex]="day.value === active() ? 0 : -1"
+          (click)="choose(day.value)"
+        >
+          {{ day.number }}
+        </button>
+      }
+    </div>
+    <div class="group">
+      <button type="button" class="action" (click)="choose(today())">Today</button>
+      <button type="button" class="action" (click)="chooseYesterday()">Yesterday</button>
+      <button type="button" class="action" (click)="calendar.close()">Cancel</button>
+    </div>
+  }
+</dialog>

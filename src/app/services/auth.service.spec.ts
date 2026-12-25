@@ -1,280 +1,279 @@
-import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { AuthService } from './auth.service';
-import { NotificationService } from './notification.service';
+import { signal } from '@angular/core';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Router } from '@angular/router';
+import { AuthService, DpmDraft } from './auth.service';
+import { authInterceptor } from '../auth/auth.interceptor.fn';
 import { environment } from '../../environments/environment';
 
-describe('AuthService', () => {
-  let service: AuthService;
-  let httpMock: HttpTestingController;
-  let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
-
-  const BASE_URL = environment.baseUrl + '/auth';
-
-  // Sample JWT token (header.payload.signature format)
-  // Payload: { sub: 'test@example.com', role: 'ADMIN', iat: 1700000000, exp: 1700086400 }
-  const mockToken =
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0QGV4YW1wbGUuY29tIiwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjE3MDAwODY0MDB9.mock_signature';
+describe('AuthService and authenticated requests', () => {
+  let auth: AuthService;
+  let http: HttpTestingController;
+  let client: HttpClient;
+  let router: jasmine.SpyObj<Router>;
+  let completed: string | undefined;
+  const api = environment.baseUrl;
+  const account = {
+    accountId: 2,
+    name: 'Sam',
+    username: 'sam@example.org',
+    role: 'MANAGER',
+    changeRequired: false,
+  };
+  const token = (accountId = 2) =>
+    'x.' +
+    btoa(
+      JSON.stringify({
+        sub: account.username,
+        accountId,
+        role: 'ADMIN',
+        exp: Math.floor(Date.now() / 1000) + 60,
+      })
+    ) +
+    '.x';
 
   beforeEach(() => {
-    // Clear localStorage before each test
     localStorage.clear();
-
-    notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
-      'showSuccess',
-      'showError',
-      'showWarning',
-      'showInfo',
-    ]);
-
+    completed = undefined;
+    router = jasmine.createSpyObj('Router', ['navigateByUrl'], {
+      url: '/dpm?tab=new',
+      lastSuccessfulNavigation: () => (completed ? { finalUrl: completed } : null),
+    });
     TestBed.configureTestingModule({
       providers: [
-        AuthService,
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: NotificationService, useValue: notificationServiceSpy },
+        { provide: Router, useValue: router },
       ],
     });
-
-    service = TestBed.inject(AuthService);
-    httpMock = TestBed.inject(HttpTestingController);
+    client = TestBed.inject(HttpClient);
+    http = TestBed.inject(HttpTestingController);
+    auth = TestBed.inject(AuthService);
   });
-
   afterEach(() => {
-    httpMock.verify();
+    http.verify();
     localStorage.clear();
   });
 
-  it('should be created', () => {
-    expect(service).toBeTruthy();
+  function login(user = account) {
+    const jwt = token(user.accountId);
+    auth.login(account.username, 'password').subscribe();
+    const req = http.expectOne(api + '/auth/login');
+    expect(req.request.headers.has('Authorization')).toBeFalse();
+    expect(req.request.body).toEqual({ username: account.username, password: 'password' });
+    req.flush({ token: jwt });
+    const check = http.expectOne(api + '/auth/session');
+    expect(check.request.headers.get('Authorization')).toBe('Bearer ' + jwt);
+    check.flush(user);
+  }
+
+  it('publishes only verified identity and stores no separate permissions', () => {
+    login();
+    expect(auth.userData.role).toBe('MANAGER');
+    expect(auth.isAuthenticated()).toBeTrue();
+    expect(Object.keys(localStorage)).toEqual(['token']);
+    client.get('https://outside.example.org/api/test').subscribe();
+    const external = http.expectOne('https://outside.example.org/api/test');
+    expect(external.request.headers.has('Authorization')).toBeFalse();
+    external.flush({});
   });
 
-  describe('login', () => {
-    it('should send POST request with credentials', () => {
-      const username = 'test@example.com';
-      const password = 'password123';
+  it('recovers only the same owner after idle expiry, a failed login and required setup', fakeAsync(() => {
+    login();
+    auth.saveDraft(2, { notes: 'private' });
+    tick(61000);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
+    expect(auth.userData.username).toBe('');
+    expect(auth.draft).toBeUndefined();
+    expect(JSON.stringify([sessionStorage, localStorage])).not.toContain('private');
+    auth.login('bad', 'bad').subscribe({ error: (e) => expect(e.status).toBe(401) });
+    http.expectOne(api + '/auth/login').flush(null, { status: 401, statusText: 'Unauthorized' });
+    login({ ...account, changeRequired: true });
+    expect(auth.destination()).toBe('/passwordChange');
+    expect(auth.draft).toBeUndefined();
+    auth
+      .changePassword({ currentPassword: 'old', newPassword: 'new', confirmPassword: 'new' })
+      .subscribe();
+    http.expectOne(api + '/auth/changePassword').flush(null);
+    http.expectOne(api + '/auth/session').flush(account);
+    expect(auth.destination()).toBe('/dpm?tab=new');
+    expect(auth.draft?.notes).toBe('private');
+    tick(61000);
+  }));
 
-      service.login(username, password).subscribe((response) => {
-        expect(response.token).toBe('test-token');
-      });
-
-      const req = httpMock.expectOne(BASE_URL + '/login');
-      expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual({ username, password });
-
-      req.flush({ token: 'test-token' });
+  for (const next of [
+    { ...account, role: 'DRIVER' },
+    { ...account, accountId: 99 },
+  ]) {
+    it('removes inaccessible work after returning as ' + next.role + ' #' + next.accountId, () => {
+      login();
+      auth.saveDraft(2, { notes: 'private' });
+      client.get(api + '/task').subscribe({ error: () => {} });
+      http.expectOne(api + '/task').flush(null, { status: 401, statusText: 'Unauthorized' });
+      login(next);
+      expect(auth.draft).toBeUndefined();
+      expect(auth.destination()).toBe(next.role === 'DRIVER' ? '/' : '/approvals');
     });
+  }
 
-    it('should return error on failed login', () => {
-      const username = 'test@example.com';
-      const password = 'wrongpassword';
-
-      service.login(username, password).subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.status).toBe(401);
-        },
-      });
-
-      const req = httpMock.expectOne(BASE_URL + '/login');
-      req.flush({ message: 'Invalid credentials' }, { status: 401, statusText: 'Unauthorized' });
-    });
-  });
-
-  describe('logout', () => {
-    it('should clear all localStorage items', () => {
-      // Set up localStorage with data
-      localStorage.setItem('token', 'test-token');
-      localStorage.setItem('role', 'ADMIN');
-      localStorage.setItem('exp', '12345');
-      localStorage.setItem('username', 'test@example.com');
-
-      service.logout();
-
-      expect(localStorage.getItem('token')).toBeNull();
-      expect(localStorage.getItem('role')).toBeNull();
-      expect(localStorage.getItem('exp')).toBeNull();
-      expect(localStorage.getItem('username')).toBeNull();
-    });
-
-    it('should clear userData', () => {
-      // Set up userData through saveToken
-      localStorage.setItem('token', 'test-token');
-      localStorage.setItem('role', 'ADMIN');
-      localStorage.setItem('exp', '12345');
-      localStorage.setItem('username', 'test@example.com');
-
-      // Reinitialize service to pick up localStorage
-      service = TestBed.inject(AuthService);
-
-      service.logout();
-
-      expect(service.userData.token).toBe('');
-      expect(service.userData.role).toBe('');
-      expect(service.userData.exp).toBe(0);
-      expect(service.userData.username).toBe('');
-    });
-  });
-
-  describe('saveToken', () => {
-    it('should decode JWT and save to localStorage', () => {
-      service.saveToken(mockToken);
-
-      expect(localStorage.getItem('token')).toBe(mockToken);
-      expect(localStorage.getItem('role')).toBe('ADMIN');
-      expect(localStorage.getItem('exp')).toBe('1700086400');
-      expect(localStorage.getItem('username')).toBe('test@example.com');
-    });
-
-    it('should update userData after saving token', () => {
-      service.saveToken(mockToken);
-
-      expect(service.userData.token).toBe(mockToken);
-      expect(service.userData.role).toBe('ADMIN');
-      expect(service.userData.exp).toBe(1700086400);
-      expect(service.userData.username).toBe('test@example.com');
-    });
-  });
-
-  describe('isAuthenticated', () => {
-    it('should return true when token is valid and not expired', () => {
-      // Set expiration far in the future
-      const futureExp = Math.floor(Date.now() / 1000) + 3600; // 1 hour from now
-
-      // Directly set userData (simulating what saveToken does)
-      service.userData.token = 'valid-token';
-      service.userData.exp = futureExp;
-
-      expect(service.isAuthenticated()).toBe(true);
-    });
-
-    it('should return false when token is expired', () => {
-      // Set expiration in the past
-      const pastExp = Math.floor(Date.now() / 1000) - 3600; // 1 hour ago
-
-      service.userData.token = 'expired-token';
-      service.userData.exp = pastExp;
-
-      expect(service.isAuthenticated()).toBe(false);
-    });
-
-    it('should return false when no token exists', () => {
-      expect(service.isAuthenticated()).toBe(false);
-    });
-
-    it('should return false when token is empty string', () => {
-      service.userData.token = '';
-      service.userData.exp = Math.floor(Date.now() / 1000) + 3600;
-
-      expect(service.isAuthenticated()).toBe(false);
-    });
-  });
-
-  describe('changePasswordRequired', () => {
-    it('should return true when password change is required', () => {
-      service.changePasswordRequired().subscribe((required) => {
-        expect(required).toBe(true);
-      });
-
-      const req = httpMock.expectOne(BASE_URL + '/changeCheck');
-      expect(req.request.method).toBe('GET');
-      req.flush({ required: true });
-    });
-
-    it('should return false when password change is not required', () => {
-      service.changePasswordRequired().subscribe((required) => {
-        expect(required).toBe(false);
-      });
-
-      const req = httpMock.expectOne(BASE_URL + '/changeCheck');
-      req.flush({ required: false });
-    });
-
-    it('should show error notification on failure', () => {
-      service.changePasswordRequired().subscribe({
-        next: () => fail('Expected error'),
+  for (const status of [401, 303] as const) {
+    it('restores editable work after a definite ' + status + ' rejection', () => {
+      login();
+      const attempt: NonNullable<DpmDraft['attempt']> = signal('sending');
+      auth.saveDraft(2, { name: 'Ray Test', notes: 'original', attempt });
+      client.post(api + '/dpms', {}).subscribe({
         error: () => {
-          expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-            'Something went wrong, please try again.',
-            'Error'
-          );
+          expect(auth.draft).toBeUndefined();
+          attempt.set('rejected');
         },
       });
-
-      const req = httpMock.expectOne(BASE_URL + '/changeCheck');
-      req.flush({ message: 'Server error' }, { status: 500, statusText: 'Server Error' });
+      http.expectOne(api + '/dpms').flush(null, { status, statusText: 'Interrupted' });
+      login();
+      expect(auth.draft?.attempt).toBeUndefined();
+      expect(auth.draft?.name).toBe('');
+      expect(auth.draft?.notes).toBe('original');
     });
+  }
+
+  it('warns on deliberate sign-out and forgets the draft only when confirmed', () => {
+    login();
+    auth.saveDraft(2, { block: '123' });
+    spyOn(window, 'confirm').and.returnValues(false, true);
+    expect(auth.logout()).toBeFalse();
+    expect(auth.draft?.block).toBe('123');
+    expect(auth.logout()).toBeTrue();
+    login();
+    expect(auth.draft).toBeUndefined();
   });
 
-  describe('changePassword', () => {
-    it('should send PATCH request with password change DTO', () => {
-      const dto = {
-        currentPassword: 'oldPassword',
-        newPassword: 'newPassword',
-        confirmPassword: 'newPassword',
-      };
-
-      service.changePassword(dto).subscribe();
-
-      const req = httpMock.expectOne(BASE_URL + '/changePassword');
-      expect(req.request.method).toBe('PATCH');
-      expect(req.request.body).toEqual(dto);
-
-      req.flush(null);
-    });
+  it('does not deliver delayed success or failure to a new generation of the same login', () => {
+    login();
+    const result = jasmine.createSpy();
+    for (const url of ['/list', '/late'])
+      client.get(api + url).subscribe({ next: result, error: result });
+    auth.logout();
+    login();
+    http.expectOne(api + '/list').flush({ private: true });
+    http.expectOne(api + '/late').flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(result).not.toHaveBeenCalled();
+    expect(auth.isAuthenticated()).toBeTrue();
   });
 
-  describe('userData initialization', () => {
-    it('should load userData from localStorage on construction', () => {
-      // Reset TestBed to get fresh instance
-      TestBed.resetTestingModule();
+  it('withdraws authority and late content after a forbidden request', () => {
+    login();
+    const result = jasmine.createSpy();
+    client.get(api + '/old').subscribe(result);
+    client.get(api + '/forbidden').subscribe({ error: () => {} });
+    http.expectOne(api + '/forbidden').flush(null, { status: 403, statusText: 'Forbidden' });
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/errors/403');
+    expect(auth.userData.role).toBe('');
+    http.expectOne(api + '/old').flush({ private: true });
+    expect(result).not.toHaveBeenCalled();
+    auth.refresh().subscribe();
+    http.expectOne(api + '/auth/session').flush({ ...account, role: 'DRIVER' });
+    expect(auth.userData.role).toBe('DRIVER');
+  });
 
-      // Set localStorage BEFORE creating the service
-      localStorage.setItem('token', 'stored-token');
-      localStorage.setItem('role', 'MANAGER');
-      localStorage.setItem('exp', '1234567890');
-      localStorage.setItem('username', 'manager@example.com');
+  it('distinguishes another tab expiring the same token from deliberate sign-out', () => {
+    login();
+    auth.saveDraft(2, { block: '1' });
+    const late = Date.now() + 61000;
+    spyOn(Date, 'now').and.returnValue(late);
+    localStorage.removeItem('token');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token' }));
+    expect(auth.userData.role).toBe('');
+    login();
+    expect(auth.draft?.block).toBe('1');
+    localStorage.removeItem('token');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token' }));
+    login();
+    expect(auth.draft).toBeUndefined();
+  });
 
-      TestBed.configureTestingModule({
-        providers: [
-          AuthService,
-          provideHttpClient(),
-          provideHttpClientTesting(),
-          { provide: NotificationService, useValue: notificationServiceSpy },
-        ],
-      });
+  function replaceStoredToken(value: string | null) {
+    const oldValue = localStorage.getItem('token');
+    if (value) localStorage.setItem('token', value);
+    else localStorage.removeItem('token');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue, newValue: value }));
+  }
 
-      const newService = TestBed.inject(AuthService);
-      httpMock = TestBed.inject(HttpTestingController);
+  it('keeps an expired draft locked through same-owner replacement until authorized sign-in', () => {
+    login();
+    auth.entered('/dpm', ['MANAGER']);
+    auth.saveDraft(2, { notes: 'private' });
+    auth.interrupt(401);
+    replaceStoredToken(token());
+    expect(auth.isAuthenticated()).toBeFalse();
+    expect(auth.draft).toBeUndefined();
+    login();
+    expect(auth.destination()).toBe('/dpm');
+    expect(auth.draft?.notes).toBe('private');
+  });
 
-      expect(newService.userData.token).toBe('stored-token');
-      expect(newService.userData.role).toBe('MANAGER');
-      expect(newService.userData.exp).toBe(1234567890);
-      expect(newService.userData.username).toBe('manager@example.com');
+  for (const replacement of ['another account', 'role loss', 'deliberate logout']) {
+    it('drops locked draft on ' + replacement, () => {
+      login();
+      auth.saveDraft(2, { notes: 'private' });
+      auth.interrupt(401);
+      replaceStoredToken(token(replacement === 'another account' ? 3 : 2));
+      if (replacement === 'deliberate logout') replaceStoredToken(null);
+      if (replacement === 'role loss') login({ ...account, role: 'DRIVER' });
+      login();
+      expect(auth.draft).toBeUndefined();
     });
+  }
 
-    it('should handle missing localStorage items gracefully', () => {
-      // Reset TestBed and clear localStorage to get fresh instance
-      TestBed.resetTestingModule();
-      localStorage.clear();
-
-      TestBed.configureTestingModule({
-        providers: [
-          AuthService,
-          provideHttpClient(),
-          provideHttpClientTesting(),
-          { provide: NotificationService, useValue: notificationServiceSpy },
-        ],
-      });
-
-      const newService = TestBed.inject(AuthService);
-      httpMock = TestBed.inject(HttpTestingController);
-
-      expect(newService.userData.token).toBe('');
-      expect(newService.userData.role).toBe('');
-      expect(newService.userData.exp).toBe(0);
-      expect(newService.userData.username).toBe('');
+  for (const interruption of ['idle', 'other tab']) {
+    it('captures the completed query-only navigation on expiry in ' + interruption, () => {
+      login({ ...account, role: 'ADMIN' });
+      auth.entered('/users/8', ['ADMIN']);
+      completed = '/users/8?tab=dpms#history';
+      if (interruption === 'idle') auth.interrupt(401);
+      else {
+        const late = Date.now() + 61000;
+        spyOn(Date, 'now').and.returnValue(late);
+        replaceStoredToken(null);
+      }
+      login({ ...account, role: 'ADMIN' });
+      expect(auth.destination()).toBe('/users/8?tab=dpms#history');
     });
+  }
+
+  it('rechecks password setup after a 303 and does not mistake a password-change 401 for validation', () => {
+    login();
+    auth.entered('/users/2', ['ADMIN', 'MANAGER']);
+    client.get(api + '/private').subscribe({ error: () => {} });
+    http.expectOne(api + '/private').flush(null, { status: 303, statusText: 'See Other' });
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/passwordChange');
+    auth
+      .changePassword({ currentPassword: 'old', newPassword: 'new', confirmPassword: 'new' })
+      .subscribe({ error: () => {} });
+    http
+      .expectOne(api + '/auth/changePassword')
+      .flush(null, { status: 401, statusText: 'Expired' });
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
+    login();
+    expect(auth.destination()).toBe('/users/2');
+  });
+
+  it('locks a replaced tab even before storage notification and never erases the newer token', () => {
+    login();
+    const replacement = token(3);
+    localStorage.setItem('token', replacement);
+    client.post(api + '/task', {}).subscribe({ error: () => {} });
+    http.expectNone(api + '/task');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: replacement }));
+    expect(auth.userData.username).toBe('');
+    expect(localStorage.getItem('token')).toBe(replacement);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/login');
+  });
+
+  it('does not overwrite another tab from a pending login', () => {
+    auth.login('a', 'b').subscribe({ next: () => fail('old login'), error: () => {} });
+    const replacement = token(3);
+    localStorage.setItem('token', replacement);
+    http.expectOne(api + '/auth/login').flush({ token: token() });
+    expect(localStorage.getItem('token')).toBe(replacement);
   });
 });

@@ -1,0 +1,69 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.picker input.control {
+  padding-right: var(--control);
+}
+.trigger {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 1px;
+}
+dialog {
+  margin: auto;
+  width: 22rem;
+  max-width: 96vw;
+  max-height: calc(100% - 1.5rem);
+  padding: var(--space-3) min(var(--space-3), 2vw);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+  color: var(--text);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+dialog::backdrop {
+  background: color-mix(in srgb, var(--navy) 40%, transparent);
+}
+.header,
+.days {
+  display: grid;
+  align-items: center;
+  text-align: center;
+}
+.header {
+  grid-template-columns: auto 1fr auto;
+}
+.days {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-block: var(--space-2);
+}
+.days .muted {
+  font-size: var(--caption);
+}
+.days button {
+  white-space: nowrap;
+  min-height: var(--target);
+  border-radius: var(--radius-control);
+}
+.days button:hover {
+  background: var(--wash);
+}
+.days button[aria-pressed='true'] {
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 2px solid var(--primary);
+}
+.days button:focus-visible {
+  outline-offset: -3px;
+}
+.days button[aria-pressed='true']:focus-visible {
+  outline-color: var(--on-primary);
+}
+.group {
+  justify-content: center;
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}

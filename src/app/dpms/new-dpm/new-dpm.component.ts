@@ -1,4 +1,4 @@
-import { afterNextRender, Component, input, signal, inject } from '@angular/core';
+import { computed, effect, untracked, Component, input, signal, inject } from '@angular/core';
 import { AbstractControl, FormGroup, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import { DpmService } from '../../services/dpm.service';
 import { NotificationService } from '../../services/notification.service';
@@ -7,7 +7,8 @@ import PostDpmDto from '../../models/post-dpm-dto';
 import UsernameDto from '../../models/username-dto';
 import { first } from 'rxjs';
 import { DPMGroup } from '../../models/dpm-type';
-import { setDefaultDpmType } from '../shared/dpm-form.utils';
+import { AuthService, DpmDraft } from '../../services/auth.service';
+import { ApiError } from '../../services/error.service';
 import { AutocompleteComponent } from '../../ui/autocomplete/autocomplete.component';
 import { AutocompleteCompleteEvent } from '../../ui/autocomplete/autocomplete.types';
 import { DatePickerComponent } from '../../ui/date-picker/date-picker.component';
@@ -27,28 +28,36 @@ export class NewDpmComponent {
 
   homeFormGroup = input.required<FormGroup>();
   driverNames = input.required<UsernameDto[]>();
-  autocompleteResults = signal<string[]>([]);
+  private query = signal('');
+  autocompleteResults = computed(() => {
+    const query = this.query().toLowerCase();
+    return this.driverNames()
+      .filter((user) => user.name.toLowerCase().includes(query))
+      .map((user) => user.name);
+  });
   dpmGroups = input.required<DPMGroup[]>();
   isGroupsLoaded = input.required<boolean>();
 
+  private auth = inject(AuthService);
+  private attempt = signal<DpmDraft['attempt']>(this.auth.draft?.attempt);
+  sending = () => this.attempt()?.() === 'sending';
+  uncertain = () => this.attempt()?.() === 'uncertain';
+
   constructor() {
-    afterNextRender(() => {
-      if (this.isGroupsLoaded() && !this.homeFormGroup().get('type')?.value) {
-        this.setDefaultDpmType();
+    // A response from a retired session can never prove this attempt failed.
+    if (this.sending()) this.attempt()?.set('uncertain');
+    effect(() => {
+      const state = this.attempt()?.();
+      if (state === 'succeeded') untracked(() => this.resetForm());
+      if (state === 'rejected') {
+        this.attempt.set(undefined);
+        this.homeFormGroup().controls['name'].setValue('');
       }
     });
   }
 
-  private setDefaultDpmType() {
-    setDefaultDpmType(this.dpmGroups(), this.homeFormGroup());
-  }
-
   search(event: AutocompleteCompleteEvent) {
-    this.autocompleteResults.set(
-      this.driverNames()
-        .filter((user) => user.name.toLowerCase().includes(event.query.toLowerCase()))
-        .map((user) => user.name)
-    );
+    this.query.set(event.query);
   }
 
   getInputBorderClass(control: AbstractControl | null): string {
@@ -77,21 +86,59 @@ export class NewDpmComponent {
     return prefix === 'text-' ? 'text-base-content' : 'border-neutral-200 dark:border-neutral-700';
   }
 
+  canSubmit() {
+    return (
+      !this.attempt() &&
+      this.isGroupsLoaded() &&
+      this.homeFormGroup().valid &&
+      this.driverNames().filter((user) => user.name === this.name?.value).length === 1 &&
+      this.dpmGroups().some((group) =>
+        group.dpms.some(
+          (type) => Number(type.id) === Number(this.homeFormGroup().get('type')?.value)
+        )
+      )
+    );
+  }
+
   onSubmit() {
+    if (!this.canSubmit()) return;
+    const account = this.auth.userData.accountId;
+    const attempt: NonNullable<DpmDraft['attempt']> = signal('sending');
+    this.attempt.set(attempt);
+    this.auth.saveDraft(account, { ...this.homeFormGroup().getRawValue(), attempt });
     this.dpmService
       .create(this.formGroupToDto())
       .pipe(first())
-      .subscribe(() => {
-        this.notificationService.showSuccess('DPM Created', 'Success');
-        this.resetForm();
+      .subscribe({
+        next: () => {
+          // The user can leave while the request is in flight. Clear only this attempt.
+          if (this.auth.draft?.attempt === attempt) this.auth.saveDraft(account);
+          attempt.set('succeeded');
+          this.notificationService.showSuccess('DPM Created', 'Success');
+        },
+        error: (error: unknown) => {
+          const rejected = error instanceof ApiError && error.kind !== 'unconfirmed';
+          if (rejected && this.auth.draft?.attempt === attempt)
+            this.auth.saveDraft(account, { ...this.auth.draft, name: '', attempt: undefined });
+          attempt.set(rejected ? 'rejected' : 'uncertain');
+        },
       });
   }
 
   resetForm() {
+    if (this.sending()) return;
+    if (
+      this.uncertain() &&
+      !window.confirm(
+        'Clear this form? The DPM may already exist. Check with a manager before recording it again.'
+      )
+    )
+      return;
+    this.attempt.set(undefined);
     const groups = this.dpmGroups();
     this.homeFormGroup().reset({
       dpmDate: new Date(),
-      type: groups[0].dpms[0].id,
+      type: groups[0]?.dpms[0]?.id ?? null,
     });
     // Remove focus from button to clear focus ring
     if (document.activeElement instanceof HTMLElement) {

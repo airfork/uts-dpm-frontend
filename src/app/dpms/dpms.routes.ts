@@ -1,3 +1,4 @@
+import { access } from '../ui/navbar/navigation';
 import { Route } from '@angular/router';
 import { HomeComponent } from './home/home.component';
 import { GenerateTitle, TitlePrefix } from '../shared/title-helper';
@@ -25,27 +26,28 @@ export const DPM_ROUTES: Route[] = [
       {
         path: 'dpm',
         component: DpmPageComponent,
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
+          allowedRoles: access.entry,
         },
       },
       {
         path: 'autogen',
         component: AutogenComponent,
-        title: GenerateTitle('Autogenerate DPMs'),
+        title: GenerateTitle('AutoGen'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
+          allowedRoles: access.entry,
         },
       },
       {
         path: 'datagen',
         component: DatagenComponent,
-        title: GenerateTitle('Generate Data'),
+        title: GenerateTitle('Exports'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER'],
+          allowedRoles: access.exports,
         },
       },
       {
@@ -54,7 +56,7 @@ export const DPM_ROUTES: Route[] = [
         title: GenerateTitle('Approvals'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'MANAGER'],
+          allowedRoles: access.review,
         },
       },
     ],

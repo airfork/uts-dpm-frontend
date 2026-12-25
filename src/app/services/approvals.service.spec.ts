@@ -188,53 +188,16 @@ describe('ApprovalsService', () => {
       req.flush(null);
     });
 
-    it('should retry twice on failure before calling error service', () => {
-      const dpmId = 1;
-
-      service.approveDpm(dpmId).subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain('approve the dpm');
-          expect(errorServiceSpy.errorResponse).toHaveBeenCalled();
-        },
+    for (const status of [500, 503]) {
+      it(`does not replay an approval after an uncertain ${status} response`, () => {
+        const error = jasmine.createSpy('error');
+        service.approveDpm(1).subscribe({ error });
+        httpMock.expectOne(`${BASE_URL}/1`).flush(null, { status, statusText: 'Unavailable' });
+        httpMock.expectNone(`${BASE_URL}/1`);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(errorServiceSpy.errorResponse).toHaveBeenCalledTimes(1);
       });
-
-      // First attempt
-      const req1 = httpMock.expectOne(`${BASE_URL}/${dpmId}`);
-      req1.flush({ message: 'Server error' }, { status: 500, statusText: 'Server Error' });
-
-      // First retry
-      const req2 = httpMock.expectOne(`${BASE_URL}/${dpmId}`);
-      req2.flush({ message: 'Server error' }, { status: 500, statusText: 'Server Error' });
-
-      // Second retry
-      const req3 = httpMock.expectOne(`${BASE_URL}/${dpmId}`);
-      req3.flush({ message: 'Server error' }, { status: 500, statusText: 'Server Error' });
-    });
-
-    it('should succeed on first retry after initial failure', () => {
-      const dpmId = 1;
-      let completed = false;
-
-      service.approveDpm(dpmId).subscribe({
-        next: () => {
-          completed = true;
-        },
-      });
-
-      // First attempt fails
-      const req1 = httpMock.expectOne(`${BASE_URL}/${dpmId}`);
-      req1.flush(
-        { message: 'Temporary error' },
-        { status: 503, statusText: 'Service Unavailable' }
-      );
-
-      // Retry succeeds
-      const req2 = httpMock.expectOne(`${BASE_URL}/${dpmId}`);
-      req2.flush(null);
-
-      expect(completed).toBe(true);
-    });
+    }
   });
 
   describe('denyDpm', () => {
@@ -264,7 +227,7 @@ describe('ApprovalsService', () => {
       req.flush({ message: 'DPM not found' }, { status: 404, statusText: 'Not Found' });
     });
 
-    it('should not retry on failure (unlike approveDpm)', () => {
+    it('should not retry on failure', () => {
       const dpmId = 3;
 
       service.denyDpm(dpmId).subscribe({

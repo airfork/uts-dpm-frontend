@@ -1,144 +1,100 @@
-import { test, expect } from '@playwright/test';
-import { login, logout, clearAuth, waitForAuth } from './fixtures/auth';
-
-/**
- * Login flow tests
- *
- * These tests verify the authentication flow for the UTS DPM application.
- * Test credentials: test@account.com / testAccount
- */
+import { API_URL, test, expect } from './fixtures/paired';
+import { accounts, login, logout, sessionHeaders, signIn, waitForSession } from './fixtures/auth';
 
 test.describe('Login', () => {
-  test.beforeEach(async ({ page }) => {
-    // Clear any existing auth state
+  test('shows the sign-in form and disables submission until both fields are valid', async ({
+    page,
+  }) => {
     await page.goto('/login');
-    await clearAuth(page);
-  });
-
-  test('should display login form', async ({ page }) => {
-    await page.goto('/login');
-
-    // Check that login page loads correctly
     await expect(page).toHaveTitle(/UTS DPM/i);
-
-    // Verify form elements are present (use ID selectors for specificity)
-    await expect(page.locator('#username')).toBeVisible();
-    await expect(page.locator('#password')).toBeVisible();
-    await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
+    const submit = page.getByRole('button', { name: /sign in/i });
+    await expect(submit).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('Username').fill(accounts.ADMIN.email);
+    await expect(submit).toBeDisabled();
+    const password = page.getByLabel('Password', { exact: true });
+    await password.fill('testAccount');
+    await expect(submit).toBeEnabled();
+    await password.clear();
+    await expect(submit).toBeDisabled();
+    await expect(page).toHaveURL('/login');
   });
 
-  test('should show validation errors for empty fields', async ({ page }) => {
+  test('password visibility can be toggled in both directions', async ({ page }) => {
     await page.goto('/login');
-
-    // The submit button should be disabled when form is empty/invalid
-    const submitButton = page.getByRole('button', { name: /sign in/i });
-    await expect(submitButton).toBeDisabled();
-
-    // Should stay on login page
-    await expect(page).toHaveURL(/\/login/);
+    const password = page.locator('#password');
+    const toggle = page.getByRole('button', { name: /toggle password visibility/i });
+    await expect(password).toHaveAttribute('type', 'password');
+    await toggle.click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await toggle.click();
+    await expect(password).toHaveAttribute('type', 'password');
   });
 
-  test('should show error for invalid credentials', async ({ page }) => {
-    await page.goto('/login');
-
-    // Enter invalid credentials
-    await page.locator('#username').fill('invaliduser@example.com');
-    await page.locator('#password').fill('wrongpassword');
-    await page.getByRole('button', { name: /sign in/i }).click();
-
-    // Should show error toast or inline error message
-    // The app shows "Username and/or password is incorrect" inline
-    await expect(
-      page.getByText(/username and\/or password is incorrect/i)
-    ).toBeVisible({ timeout: 5000 });
+  test('keeps the protected query through failed credentials, then opens the authorized editor', async ({
+    page,
+  }) => {
+    await page.goto('/dpm?tab=edit');
+    await expect(page).toHaveURL('/login');
+    await signIn(page, accounts.ADMIN.email, 'wrongpassword');
+    await expect(page.getByText(/username and\/or password is incorrect/i)).toBeVisible();
+    await expect(page).toHaveURL('/login');
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await signIn(page, accounts.ADMIN.email);
+    await expect(page).toHaveURL('/dpm?tab=edit');
+    await expect(page.getByRole('button', { name: 'Add Group' })).toBeVisible();
   });
 
-  test('should toggle password visibility', async ({ page }) => {
-    await page.goto('/login');
-
-    const passwordInput = page.locator('#password');
-    const toggleButton = page.getByRole('button', {
-      name: /toggle password visibility/i,
-    });
-
-    // Password should be hidden by default
-    await expect(passwordInput).toHaveAttribute('type', 'password');
-
-    // Click toggle to show password
-    await toggleButton.click();
-    await expect(passwordInput).toHaveAttribute('type', 'text');
-
-    // Click toggle to hide password again
-    await toggleButton.click();
-    await expect(passwordInput).toHaveAttribute('type', 'password');
+  test('checks the session again on reload and ignores cached authority', async ({ page }) => {
+    const identity = await login(page);
+    await page.evaluate(() => localStorage.setItem('role', 'DRIVER'));
+    const [session] = await Promise.all([waitForSession(page), page.reload()]);
+    expect(session.status()).toBe(200);
+    expect(await session.json()).toEqual(identity);
+    await expect(page).toHaveURL('/approvals');
+    await expect(page.getByRole('button', { name: 'Administration' })).toBeVisible();
   });
 
-  test('should disable submit button when form is invalid', async ({ page }) => {
-    await page.goto('/login');
-
-    const submitButton = page.getByRole('button', { name: /sign in/i });
-
-    // Empty form - should be disabled
-    await expect(submitButton).toBeDisabled();
-
-    // Only username filled - should be disabled
-    await page.locator('#username').fill('test@account.com');
-    await expect(submitButton).toBeDisabled();
-
-    // Both filled - should be enabled
-    await page.locator('#password').fill('testAccount');
-    await expect(submitButton).toBeEnabled();
-
-    // Clear password - should be disabled again
-    await page.locator('#password').clear();
-    await expect(submitButton).toBeDisabled();
-  });
-
-  test('should successfully log in with valid credentials', async ({ page }) => {
-    await page.goto('/login');
-
-    await page.locator('#username').fill('test@account.com');
-    await page.locator('#password').fill('testAccount');
-    await page.getByRole('button', { name: /sign in/i }).click();
-
-    // Should redirect to home page
-    await expect(page).toHaveURL('/', { timeout: 10000 });
-
-    // Token should be saved
-    await waitForAuth(page);
-  });
-
-  test('should persist session after page reload', async ({ page }) => {
-    // Log in first
+  test('sign-out clears credentials and prevents opening history again', async ({ page }) => {
     await login(page);
-
-    // Verify we're on the home page
-    await expect(page).toHaveURL('/');
-
-    // Reload the page
-    await page.reload();
-
-    // Should still be on protected page (not redirected to login)
-    await expect(page).not.toHaveURL(/\/login/);
-  });
-
-  test('should successfully log out', async ({ page }) => {
-    // Log in first
-    await login(page);
-
-    // Verify we're logged in
-    await expect(page).toHaveURL('/');
-
-    // Click logout button
     await logout(page);
-
-    // Should be on login page
-    await expect(page).toHaveURL(/\/login/);
-
-    // Try to access protected route
+    expect(await page.evaluate(() => localStorage.getItem('token'))).toBeNull();
     await page.goto('/');
+    await expect(page).toHaveURL('/login');
+    await expect(page.locator('#username')).toBeVisible();
+  });
 
-    // Should redirect back to login
-    await expect(page).toHaveURL(/\/login/);
+  test('keeps a driver link through a required password change and blocks private data until then', async ({
+    page,
+  }) => {
+    await page.goto('/?record=1');
+    await expect(page).toHaveURL('/login');
+    const [session] = await Promise.all([
+      waitForSession(page),
+      signIn(page, 'forced@example.invalid'),
+    ]);
+    expect(await session.json()).toMatchObject({ role: 'DRIVER', changeRequired: true });
+    await expect(page).toHaveURL('/passwordChange');
+    const blocked = await page.request.get(API_URL + '/dpms/current', {
+      headers: await sessionHeaders(page),
+      maxRedirects: 0,
+    });
+    expect(blocked.status()).toBe(303);
+    await page.locator('#currentPassword').fill('wrongPassword');
+    await page.locator('#newPassword').fill('replacementPassword1');
+    await page.locator('#confirmPassword').fill('replacementPassword1');
+    const change = page.getByRole('button', { name: 'Change Password' });
+    await change.click();
+    await expect(page.locator('#currentPassword')).toHaveValue('');
+    await expect(page).toHaveURL('/passwordChange');
+    await page.locator('#currentPassword').fill('testAccount');
+    await change.click();
+    await expect(page).toHaveURL('/?record=1');
+    await expect(page.getByRole('heading', { name: 'My DPMs' })).toBeVisible();
+    const current = await page.request.get(API_URL + '/dpms/current', {
+      headers: await sessionHeaders(page),
+    });
+    expect(current.status()).toBe(200);
+    expect(await current.json()).toEqual([]);
   });
 });

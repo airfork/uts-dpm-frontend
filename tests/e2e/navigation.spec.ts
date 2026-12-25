@@ -1,146 +1,197 @@
-import { test, expect } from '@playwright/test';
-import { loginAsAdmin, clearAuth } from './fixtures/auth';
+import { API_URL, test, expect } from './fixtures/paired';
+import {
+  accounts,
+  login,
+  loginAsAdmin,
+  loginAsManager,
+  logout,
+  sessionHeaders,
+  signIn,
+} from './fixtures/auth';
 
-/**
- * Navigation and routing tests
- *
- * Navbar links (based on navbar.component.ts):
- * - DPM: /dpm (ADMIN, ANALYST, MANAGER, SUPERVISOR)
- * - Autogen: /autogen (ADMIN, ANALYST, MANAGER, SUPERVISOR)
- * - Datagen: /datagen (ADMIN, ANALYST, MANAGER)
- * - Approvals: /approvals (ADMIN, MANAGER)
- * - Users: /users (ADMIN only)
- * - Logout: (all roles)
- */
+const destinations = {
+  ADMIN: ['New DPM', 'AutoGen', 'Approvals', 'Exports', 'Administration'],
+  MANAGER: ['New DPM', 'AutoGen', 'Approvals', 'Exports'],
+  SUPERVISOR: ['New DPM', 'AutoGen'],
+  ANALYST: ['New DPM', 'AutoGen', 'Exports'],
+  DRIVER: ['My DPMs'],
+};
+const forbidden = {
+  ADMIN: [],
+  MANAGER: ['/users/8', '/dpms/colors'],
+  SUPERVISOR: ['/users/8', '/dpms/colors', '/dpms/approvals', '/datagen/users'],
+  ANALYST: ['/users/8', '/dpms/colors', '/dpms/approvals'],
+  DRIVER: [
+    '/users/8',
+    '/dpms/colors',
+    '/dpms/approvals',
+    '/datagen/users',
+    '/dpms/list',
+    '/users/names',
+    '/autogen',
+  ],
+};
 
-test.describe('Navigation', () => {
-  test.describe('Unauthenticated', () => {
-    test.beforeEach(async ({ page }) => {
-      await page.goto('/login');
-      await clearAuth(page);
-    });
+test('protected bookmarks lead to sign-in without exposing their destination', async ({ page }) => {
+  for (const route of [
+    '/',
+    '/dpm',
+    '/autogen',
+    '/datagen',
+    '/approvals',
+    '/users',
+    '/users/8',
+    '/dpm?next=/login',
+  ]) {
+    await page.goto(route);
+    await expect(page).toHaveURL('/login');
+    await expect(page.locator('#username')).toBeVisible();
+    await expect(page).toHaveTitle(/UTS DPM/i);
+  }
+});
 
-    test('should show login page for unauthenticated users', async ({
-      page,
-    }) => {
-      await page.goto('/');
+test('unknown routes display a 404', async ({ page }) => {
+  await page.goto('/non-existent-route');
+  await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+});
 
-      // Should redirect to login
-      await expect(page).toHaveURL(/\/login/);
-    });
+for (const role of Object.keys(accounts) as (keyof typeof accounts)[]) {
+  test(role + ' gets the correct landing, tasks, account and API permissions', async ({ page }) => {
+    const { email, landing } = accounts[role];
+    const identity = await login(page, email, 'testAccount', { expectedUrl: landing });
+    expect(identity.role).toBe(role);
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    await expect(nav).toBeVisible();
+    await expect(nav.locator('a, button')).toHaveText(destinations[role]);
 
-    test('should redirect to login when accessing protected routes', async ({
-      page,
-    }) => {
-      // Try to access protected routes
-      const protectedRoutes = ['/dpm', '/users', '/approvals'];
+    const headers = await sessionHeaders(page);
+    for (const path of forbidden[role]) {
+      const response = await page.request.get(API_URL + path, { headers, maxRedirects: 0 });
+      expect(response.status(), role + ' GET ' + path).toBe(403);
+    }
+    if (role !== 'ADMIN') {
+      const write = await page.request.put(API_URL + '/dpms/list', { headers, data: [] });
+      expect(write.status()).toBe(403);
+    }
 
-      for (const route of protectedRoutes) {
-        await page.goto(route);
-
-        // Should redirect to login
-        await expect(page).toHaveURL(/\/login/);
+    await page.getByRole('button', { name: 'Account', exact: true }).click();
+    const header = page.getByRole('banner');
+    await expect(header.getByText(email, { exact: true })).toBeVisible();
+    await expect(header.getByText(identity.name, { exact: true })).toBeVisible();
+    await expect(
+      header.getByText(role[0] + role.slice(1).toLowerCase(), { exact: true })
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    const history = page.getByRole('link', { name: 'My DPMs' });
+    await expect(history).toHaveCount(1);
+    if (role === 'DRIVER') {
+      await expect(nav.getByRole('link', { name: 'My DPMs' })).toHaveAttribute('href', '/');
+      await page.keyboard.press('Escape');
+      await expect(page.getByText('Performance Overview')).toBeVisible();
+      await page.evaluate(() => localStorage.setItem('role', 'ADMIN'));
+      for (const url of ['/dpm', '/autogen', '/approvals', '/datagen', '/users/8']) {
+        await page.goto(url);
+        await expect(page).toHaveURL('/errors/403');
+        await expect(page.getByRole('heading', { name: '403' })).toBeVisible();
       }
-    });
-
-    test('should show 404 page for non-existent routes', async ({ page }) => {
-      await page.goto('/non-existent-route');
-
-      // Should show 404 page or redirect
-      await expect(
-        page.getByText(/404|not found|page.*not.*found/i)
-      ).toBeVisible();
-    });
-
-    test('should have correct page titles', async ({ page }) => {
-      await page.goto('/login');
-      await expect(page).toHaveTitle(/UTS DPM/i);
-    });
-  });
-
-  test.describe('Authenticated', () => {
-    test.beforeEach(async ({ page }) => {
-      await loginAsAdmin(page);
-    });
-
-    test('should show navbar after login', async ({ page }) => {
-      // Navbar should be visible
-      await expect(page.locator('nav')).toBeVisible();
-    });
-
-    test('should navigate to home by clicking logo', async ({ page }) => {
-      // Navigate away from home first
-      await page.goto('/dpm');
-      await expect(page).toHaveURL(/\/dpm/);
-
-      // Click the logo/home link (contains "UTS DPM")
-      await page.getByRole('link', { name: /UTS DPM/i }).click();
+    } else {
+      await history.click();
       await expect(page).toHaveURL('/');
-    });
-
-    test('should navigate to DPM page', async ({ page }) => {
-      // Click the DPM link in the navbar
-      await page.getByRole('link', { name: 'DPM', exact: true }).click();
-      await expect(page).toHaveURL(/\/dpm/);
-    });
-
-    test('should navigate to Autogen page', async ({ page }) => {
-      await page.getByRole('link', { name: 'Autogen' }).click();
-      await expect(page).toHaveURL(/\/autogen/);
-    });
-
-    test('should navigate to Approvals page', async ({ page }) => {
-      await page.getByRole('link', { name: 'Approvals' }).click();
-      await expect(page).toHaveURL(/\/approvals/);
-    });
-
-    test('should navigate to Users page (admin only)', async ({ page }) => {
-      await page.getByRole('link', { name: 'Users' }).click();
-      await expect(page).toHaveURL(/\/users/);
-    });
-
-    test('should allow back/forward navigation', async ({ page }) => {
-      // Navigate to DPM page
-      await page.getByRole('link', { name: 'DPM', exact: true }).click();
-      await expect(page).toHaveURL(/\/dpm/);
-
-      // Navigate to Approvals
-      await page.getByRole('link', { name: 'Approvals' }).click();
-      await expect(page).toHaveURL(/\/approvals/);
-
-      // Go back
-      await page.goBack();
-      await expect(page).toHaveURL(/\/dpm/);
-
-      // Go forward
-      await page.goForward();
-      await expect(page).toHaveURL(/\/approvals/);
-    });
-
-    test('should show logout button', async ({ page }) => {
-      await expect(
-        page.getByRole('button', { name: 'Logout' })
-      ).toBeVisible();
-    });
-
-    test('should toggle theme', async ({ page }) => {
-      // Find the theme toggle button
-      const themeButton = page.getByRole('button', { name: /switch to dark mode|switch to light mode/i });
-
-      // Get initial theme
-      const initialTheme = await page.evaluate(() =>
-        document.documentElement.getAttribute('data-theme')
-      );
-
-      // Click to toggle theme
-      await themeButton.click();
-
-      // Theme should have changed
-      const newTheme = await page.evaluate(() =>
-        document.documentElement.getAttribute('data-theme')
-      );
-
-      expect(newTheme).not.toBe(initialTheme);
-    });
+      await expect(page.getByRole('heading', { name: 'My DPMs' })).toBeVisible();
+    }
   });
+}
+
+test('each manager sees only assigned reviews and cannot decide for another manager', async ({
+  page,
+}) => {
+  await loginAsManager(page);
+  const queue = API_URL + '/dpms/approvals';
+  const assigned = await page.request.get(queue, { headers: await sessionHeaders(page) });
+  expect(await assigned.json()).toMatchObject({ content: [{ id: 2, driver: 'Ray Test' }] });
+  await logout(page);
+  await login(page, 'manager2@example.invalid');
+  const headers = await sessionHeaders(page);
+  const other = await page.request.get(queue, { headers });
+  expect(await other.json()).toMatchObject({ content: [] });
+  const decision = await page.request.patch(API_URL + '/dpms/2', {
+    headers,
+    data: { approved: true },
+  });
+  expect(decision.status()).toBe(403);
+});
+
+test('an administrator can use every existing destination and browser history', async ({
+  page,
+}) => {
+  await loginAsAdmin(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'AutoGen' }).click();
+  await expect(page).toHaveURL('/autogen');
+  await nav.getByRole('link', { name: 'Exports' }).click();
+  await expect(page).toHaveURL('/datagen');
+  await nav.getByRole('button', { name: 'Administration' }).click();
+  await nav.getByRole('link', { name: 'Users' }).click();
+  await expect(page).toHaveURL('/users');
+  await nav.getByRole('link', { name: 'New DPM' }).click();
+  await expect(page).toHaveURL('/dpm');
+  await nav.getByRole('link', { name: 'Approvals' }).click();
+  await expect(page).toHaveURL('/approvals');
+  await page.goBack();
+  await expect(page).toHaveURL('/dpm');
+  await expect(page.getByLabel('Driver Name')).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL('/approvals');
+});
+
+test('an admin profile bookmark reopens the correct user and tab after login', async ({ page }) => {
+  await page.goto('/users/8?tab=dpms');
+  await expect(page).toHaveURL('/login');
+  await signIn(page, accounts.ADMIN.email);
+  await expect(page).toHaveURL('/users/8?tab=dpms');
+  await expect(page.getByRole('heading', { name: 'Ray Test' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Approved', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Not looked at', exact: true })).toBeVisible();
+});
+
+test('a manager signing in from an admin bookmark cannot open the profile', async ({ page }) => {
+  await page.goto('/users/8?tab=dpms');
+  await expect(page).toHaveURL('/login');
+  await signIn(page, accounts.MANAGER.email);
+  await expect(page).toHaveURL('/errors/403');
+  await expect(page.getByRole('heading', { name: 'Ray Test' })).toHaveCount(0);
+});
+
+test('a query-only Back navigation rechecks editor access for a manager', async ({ page }) => {
+  await loginAsManager(page);
+  await page.goto('/dpm');
+  await expect(page.getByLabel('Driver Name')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Edit' })).toHaveCount(0);
+  // Reproduce an old privileged history entry without adding a link to the UI.
+  await page.evaluate(() => {
+    history.replaceState(history.state, '', '/dpm?tab=edit');
+    history.pushState(history.state, '', '/dpm');
+  });
+  await page.goBack();
+  await expect(page).toHaveURL('/errors/403');
+  await expect(page.getByRole('button', { name: 'Add Group' })).toHaveCount(0);
+  await page.goto('/dpm?tab=edit');
+  await expect(page).toHaveURL('/errors/403');
+});
+
+test('compact navigation and theme are available independently of account actions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await expect(page.locator('app-root')).toHaveAttribute('data-theme', 'dark');
+  await loginAsAdmin(page);
+  await expect(page.locator('app-root')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await expect(page.locator('app-root')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('link', { name: 'Exports' }).click();
+  await expect(page).toHaveURL('/datagen');
 });

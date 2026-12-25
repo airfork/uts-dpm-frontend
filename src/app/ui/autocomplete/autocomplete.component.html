@@ -42,7 +42,8 @@
             [class.dark:bg-primary-900/30]="i === highlightedIndex()"
             [class.hover:bg-primary-50]="i !== highlightedIndex()"
             [class.dark:hover:bg-primary-900/20]="i !== highlightedIndex()"
-            (mousedown)="selectSuggestion(suggestion)"
+            (mousedown)="$event.preventDefault()"
+            (click)="selectSuggestion(suggestion)"
             (mouseenter)="highlightedIndex.set(i)"
           >
             @for (part of getHighlightParts(suggestion); track $index) {@if (part.highlight) {<strong class="text-primary-600 dark:text-primary-400">{{ part.text }}</strong>} @else {<span>{{ part.text }}</span>}}

@@ -1,105 +1,82 @@
-import { Component, input, output, computed, effect, ViewChild, ElementRef } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { afterRenderEffect, Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { ModalSize, ModalHeaderStyle } from './modal.types';
+
+let nextId = 0;
 
 @Component({
   selector: 'app-modal',
   templateUrl: './modal.component.html',
-  standalone: true,
+  styleUrl: './modal.component.css',
+  imports: [CdkTrapFocus],
+  host: {
+    '(document:keydown.enter)': 'preventHeldActivation($event)',
+    '(document:keyup.enter)': 'releaseTrigger()',
+  },
 })
 export class ModalComponent {
-  // ViewChild for focus management
-  @ViewChild('modalDialog', { read: ElementRef }) modalDialog?: ElementRef;
-
-  // Signal inputs
   open = input.required<boolean>();
   size = input<ModalSize>('md');
-  closeOnBackdrop = input<boolean>(true);
-  closeOnEscape = input<boolean>(true);
+  closeOnBackdrop = input(true);
+  closeOnEscape = input(true);
   headerStyle = input<ModalHeaderStyle>('default');
 
-  // Signal output
   // eslint-disable-next-line @angular-eslint/no-output-native
   close = output<void>();
 
-  // Computed classes for modal container
-  classes = computed(() => {
-    const baseClasses = [
-      'relative',
-      'bg-base-200',
-      'rounded-2xl',
-      'border border-neutral-200 dark:border-neutral-700',
-      'shadow-xl',
-      'transform transition-all duration-200',
-      'w-full',
-      'mx-4',
-    ];
-
-    // Size classes
-    const sizeClasses: Record<ModalSize, string> = {
-      sm: 'max-w-sm',
-      md: 'max-w-md',
-      lg: 'max-w-lg',
-      xl: 'max-w-xl',
-    };
-
-    const classes = [...baseClasses, sizeClasses[this.size()] || sizeClasses.md];
-
-    // Scale animation based on open state
-    if (this.open()) {
-      classes.push('scale-100 opacity-100');
-    } else {
-      classes.push('scale-95 opacity-0');
-    }
-
-    return classes.join(' ');
-  });
+  protected readonly id = 'modal-' + ++nextId;
+  private trigger: HTMLElement | null = null;
+  private readonly modalDialog = viewChild<ElementRef<HTMLDialogElement>>('modalDialog');
 
   constructor() {
-    // Effect to handle body scroll lock, escape key, and focus management
-    effect(() => {
-      const isOpen = this.open();
+    afterRenderEffect((onCleanup) => {
+      const dialog = this.modalDialog()?.nativeElement;
+      if (!dialog) return;
 
-      if (isOpen) {
-        // Lock body scroll
-        document.body.style.overflow = 'hidden';
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.trigger = opener;
+      const overflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      dialog.showModal();
 
-        // Focus the modal dialog for accessibility
-        setTimeout(() => {
-          this.modalDialog?.nativeElement.focus();
-        }, 0);
+      const cancel = dialog.querySelector<HTMLElement>('[data-modal-cancel]');
+      const title = dialog.querySelector<HTMLElement>('[data-modal-title]');
+      const initial = dialog.scrollHeight > dialog.clientHeight ? title : (cancel ?? title);
+      initial?.focus({ preventScroll: true });
+      dialog.scrollTop = 0;
 
-        // Add escape key listener
-        const handleEscape = (event: KeyboardEvent) => {
-          if (event.key === 'Escape' && this.closeOnEscape()) {
-            this.handleClose();
-          }
-        };
-
-        document.addEventListener('keydown', handleEscape);
-
-        // Cleanup function
-        return () => {
-          document.body.style.overflow = '';
-          document.removeEventListener('keydown', handleEscape);
-        };
-      } else {
-        // Ensure body scroll is unlocked when modal is closed
-        document.body.style.overflow = '';
-      }
-
-      return undefined;
+      onCleanup(() => {
+        dialog.close();
+        document.body.style.overflow = overflow;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+      });
     });
   }
 
-  // Handle close button click
-  handleClose(): void {
+  // The browser redirects repeated keydowns to Cancel, then to the restored trigger.
+  protected preventHeldActivation(event: Event) {
+    if (
+      event instanceof KeyboardEvent &&
+      event.repeat &&
+      (this.open() || event.target === this.trigger)
+    )
+      event.preventDefault();
+  }
+
+  protected releaseTrigger() {
+    if (!this.open()) this.trigger = null;
+  }
+
+  protected handleEscape(event: Event) {
+    event.preventDefault();
+    if (this.closeOnEscape()) this.handleClose();
+  }
+
+  handleClose() {
     this.close.emit();
   }
 
-  // Handle backdrop click
-  handleBackdropClick(): void {
-    if (this.closeOnBackdrop()) {
-      this.handleClose();
-    }
+  protected handleBackdropClick(event: MouseEvent) {
+    if (event.target === event.currentTarget && this.closeOnBackdrop()) this.handleClose();
   }
 }

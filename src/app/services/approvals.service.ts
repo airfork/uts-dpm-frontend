@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { catchError, Observable, retry } from 'rxjs';
+import { catchError, Observable } from 'rxjs';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { ErrorService } from './error.service';
@@ -38,7 +38,6 @@ export class ApprovalsService {
 
   approveDpm(id: number): Observable<void> {
     return this.http.patch<void>(`${BASE_URL}/${id}`, { approved: true }).pipe(
-      retry(2),
       catchError((error) => {
         return this.errorService.errorResponse(
           error,

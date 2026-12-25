@@ -5,6 +5,7 @@ import { Component, signal } from '@angular/core';
 // Test host component to test modal with inputs and outputs
 @Component({
   template: `
+    <button type="button" class="trigger">Show</button>
     <app-modal
       [open]="isOpen()"
       [size]="size()"
@@ -94,7 +95,7 @@ describe('ModalComponent', () => {
       hostComponent.isOpen.set(false);
       hostFixture.detectChanges();
 
-      const modalElement = hostFixture.nativeElement.querySelector('[role="dialog"]');
+      const modalElement = hostFixture.nativeElement.querySelector('dialog');
       expect(modalElement).toBeNull();
     });
 
@@ -102,7 +103,7 @@ describe('ModalComponent', () => {
       hostComponent.isOpen.set(true);
       hostFixture.detectChanges();
 
-      const modalElement = hostFixture.nativeElement.querySelector('[role="dialog"]');
+      const modalElement = hostFixture.nativeElement.querySelector('dialog');
       expect(modalElement).toBeTruthy();
     });
 
@@ -124,7 +125,7 @@ describe('ModalComponent', () => {
       hostComponent.closeOnBackdrop.set(true);
       hostFixture.detectChanges();
 
-      const backdrop = hostFixture.nativeElement.querySelector('.fixed.inset-0.bg-black\\/50');
+      const backdrop = hostFixture.nativeElement.querySelector('dialog');
       backdrop?.click();
       hostFixture.detectChanges();
 
@@ -136,7 +137,7 @@ describe('ModalComponent', () => {
       hostComponent.closeOnBackdrop.set(false);
       hostFixture.detectChanges();
 
-      const backdrop = hostFixture.nativeElement.querySelector('.fixed.inset-0.bg-black\\/50');
+      const backdrop = hostFixture.nativeElement.querySelector('dialog');
       backdrop?.click();
       hostFixture.detectChanges();
 
@@ -158,22 +159,55 @@ describe('ModalComponent', () => {
       hostComponent = hostFixture.componentInstance;
     });
 
-    it('should have proper ARIA attributes', () => {
+    it('names a native modal with a visible title and describes its scope', () => {
       hostComponent.isOpen.set(true);
       hostFixture.detectChanges();
 
-      const dialog = hostFixture.nativeElement.querySelector('[role="dialog"]');
-      expect(dialog.getAttribute('aria-modal')).toBe('true');
-      expect(dialog.getAttribute('aria-labelledby')).toBe('modal-title');
-      expect(dialog.getAttribute('tabindex')).toBe('-1');
+      const dialog = hostFixture.nativeElement.querySelector('dialog');
+      expect(dialog?.matches(':modal')).toBeTrue();
+      expect(dialog?.closest('[aria-hidden="true"]')).toBeNull();
+      const title = document.getElementById(dialog?.getAttribute('aria-labelledby'));
+      const scope = document.getElementById(dialog?.getAttribute('aria-describedby'));
+      expect(title?.textContent).toContain('Test Modal');
+      expect(scope?.textContent).toContain('Modal content');
     });
 
-    it('should have modal-title id on header', () => {
+    it('respects closeOnEscape and lets Angular own dismissal', () => {
       hostComponent.isOpen.set(true);
+      hostComponent.closeOnEscape.set(false);
       hostFixture.detectChanges();
+      const dialog = hostFixture.nativeElement.querySelector('dialog');
+      expect(dialog?.dispatchEvent(new Event('cancel', { cancelable: true }))).toBeFalse();
+      expect(hostComponent.closeCalled).toBeFalse();
+      hostComponent.closeOnEscape.set(true);
+      hostFixture.detectChanges();
+      dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+      expect(hostComponent.closeCalled).toBeTrue();
+    });
 
-      const title = hostFixture.nativeElement.querySelector('#modal-title');
-      expect(title).toBeTruthy();
+    it('restores focus and the previous scroll lock on close and releases it on destroy', () => {
+      const original = document.body.style.overflow;
+      try {
+        document.body.style.overflow = 'auto';
+        hostFixture.detectChanges();
+        const trigger = hostFixture.nativeElement.querySelector('.trigger');
+        trigger.focus();
+        hostComponent.isOpen.set(true);
+        hostFixture.detectChanges();
+        trigger.focus();
+        expect(document.activeElement).not.toBe(trigger);
+        expect(document.body.style.overflow).toBe('hidden');
+        hostComponent.isOpen.set(false);
+        hostFixture.detectChanges();
+        expect(document.activeElement).toBe(trigger);
+        expect(document.body.style.overflow).toBe('auto');
+        hostComponent.isOpen.set(true);
+        hostFixture.detectChanges();
+        hostFixture.destroy();
+        expect(document.body.style.overflow).toBe('auto');
+      } finally {
+        document.body.style.overflow = original;
+      }
     });
   });
 });

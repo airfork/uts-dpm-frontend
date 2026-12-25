@@ -1,8 +1,9 @@
-import { afterNextRender, Component, effect, OnInit, signal, inject } from '@angular/core';
+import { DestroyRef, Component, effect, OnInit, signal, inject, viewChild } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { DPMGroup } from '../../models/dpm-type';
 import { setDefaultDpmType } from '../shared/dpm-form.utils';
 import { DpmService } from '../../services/dpm.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { first } from 'rxjs';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -35,6 +36,11 @@ export class DpmPageComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private titleService = inject(Title);
 
+  private destroyRef = inject(DestroyRef);
+  private editor = viewChild(EditDpmsComponent);
+  restored = signal(false);
+  typeUnavailable = signal(false);
+
   dpmGroups = signal<DPMGroup[]>([]);
   isGroupsLoaded = signal<boolean>(false);
   groupsNeedRefresh = signal(true);
@@ -58,7 +64,7 @@ export class DpmPageComponent implements OnInit {
     name: new FormControl('', [Validators.required]),
     block: new FormControl('', [Validators.required, Validators.maxLength(5)]),
     location: new FormControl('', [Validators.required, Validators.maxLength(5)]),
-    type: new FormControl(0),
+    type: new FormControl(0, [Validators.required, Validators.min(1)]),
     notes: new FormControl(''),
   });
 
@@ -66,59 +72,50 @@ export class DpmPageComponent implements OnInit {
     effect(() => {
       if (this.groupsNeedRefresh()) this.getDpmGroups();
     });
-
-    afterNextRender(() => {
-      if (this.isGroupsLoaded() && !this.homeFormGroup.get('type')?.value) {
-        this.setDefaultDpmType();
-      }
-    });
   }
 
   ngOnInit() {
-    this.route.queryParamMap.pipe(first()).subscribe((value) => {
-      const tab = value.get('tab') as DpmTab;
-      if (tab) this.activateTab(tab);
+    const accountId = this.authService.userData.accountId;
+    const draft = this.authService.draft;
+    if (draft) {
+      // A label from a previous session cannot identify the same account.
+      this.homeFormGroup.patchValue({ ...draft, name: draft.attempt ? draft.name : '' });
+      this.homeFormGroup.markAsDirty();
+      this.restored.set(!draft.attempt);
+    }
+    this.homeFormGroup.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      const values = this.homeFormGroup.dirty ? this.homeFormGroup.getRawValue() : undefined;
+      if (!values) this.restored.set(false);
+      if (!values || values.type) this.typeUnavailable.set(false);
+      if (values && this.authService.draft?.attempt) return;
+      this.authService.saveDraft(accountId, values);
+    });
+
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const edit = params.get('tab') === 'edit' && this.isAdmin();
+      if (!edit && this.activeTab().edit) this.editor()?.dismissConfirmation();
+      this.activeTab.set({ new: !edit, edit });
+      this.titleService.setTitle(GenerateTitle(edit ? 'Edit DPMs' : 'New DPM'));
     });
 
     this.userService
       .getUserNames()
-      .pipe(first())
+      .pipe(first(), takeUntilDestroyed(this.destroyRef))
       .subscribe((users) => this.driverNames.set(users));
   }
 
   activateTab(tab: DpmTab) {
-    this.activeTab.set({ new: 'new' === tab, edit: 'edit' === tab });
-    switch (tab) {
-      case 'new':
-        this.saveTabInUrl(tab);
-        this.titleService.setTitle(GenerateTitle('New DPM'));
-        break;
-
-      case 'edit':
-        if (!this.isAdmin()) {
-          this.resetToNewTab();
-          return;
-        }
-
-        this.saveTabInUrl(tab);
-        this.titleService.setTitle(GenerateTitle('Edit DPMs'));
-        break;
-
-      default:
-        console.warn(`Unknown tab: ${tab}`);
-        this.resetToNewTab();
-    }
+    if (tab === 'edit' && !this.isAdmin()) return;
+    // Render the tab only once the router has rechecked the current session.
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab },
+      queryParamsHandling: 'merge',
+    });
   }
 
   isAdmin(): boolean {
-    const role = this.authService.userData.role as Roles;
-    return editRoles.includes(role);
-  }
-
-  private resetToNewTab() {
-    this.activeTab.set({ new: true, edit: false });
-    this.clearQueryParams();
-    this.titleService.setTitle(GenerateTitle('New DPM'));
+    return this.authService.userData.role === 'ADMIN';
   }
 
   private getDpmGroups() {
@@ -127,34 +124,18 @@ export class DpmPageComponent implements OnInit {
 
     this.dpmService
       .getDpmGroups()
-      .pipe(first())
+      .pipe(first(), takeUntilDestroyed(this.destroyRef))
       .subscribe((groups) => {
         this.dpmGroups.set(groups);
         this.isGroupsLoaded.set(true);
         this.groupsNeedRefresh.set(false);
-        this.setDefaultDpmType();
+        const selected = Number(this.homeFormGroup.controls.type.value);
+        if (!selected && !this.restored()) setDefaultDpmType(groups, this.homeFormGroup);
+        else if (!groups.some((group) => group.dpms.some((type) => Number(type.id) === selected))) {
+          this.homeFormGroup.controls.type.setValue(null);
+          this.typeUnavailable.set(true);
+        }
       });
-  }
-
-  private setDefaultDpmType() {
-    setDefaultDpmType(this.dpmGroups(), this.homeFormGroup);
-  }
-
-  private saveTabInUrl(tab: DpmTab) {
-    // update query param to save tab state
-    // need to set title in callback as it gets reset
-    this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { tab },
-      replaceUrl: true,
-    });
-  }
-
-  private clearQueryParams() {
-    this.router.navigate([], {
-      relativeTo: this.route,
-      replaceUrl: true,
-    });
   }
 
   protected readonly editRoles = editRoles;

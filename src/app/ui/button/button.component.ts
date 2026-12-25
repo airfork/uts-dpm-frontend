@@ -3,6 +3,7 @@ import { ButtonVariant, ButtonSize } from './button.types';
 
 @Component({
   selector: 'app-button',
+  host: { '[attr.id]': 'null' },
   templateUrl: './button.component.html',
   standalone: true,
 })
@@ -15,7 +16,28 @@ export class ButtonComponent {
   id = input<string>();
   tabindex = input<number>();
 
+  uts = input(false);
+
+  guardRepeat(event: KeyboardEvent): void {
+    if (this.uts() && event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+    }
+  }
+
   classes = computed(() => {
+    if (this.uts()) {
+      const variants: Record<ButtonVariant, string> = {
+        primary: 'primary',
+        secondary: 'outline',
+        outline: 'outline',
+        ghost: '',
+        success: 'primary',
+        error: 'danger',
+      };
+      return ['action', variants[this.variant()], this.fullWidth() ? 'w-full' : '']
+        .filter(Boolean)
+        .join(' ');
+    }
     const baseClasses = [
       'inline-flex items-center justify-center',
       'font-semibold rounded-lg',

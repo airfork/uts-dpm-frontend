@@ -1,82 +1,313 @@
-import { Injectable, inject } from '@angular/core';
-import jwtDecode from 'jwt-decode';
-import TokenPayload from '../models/token-payload';
-import { catchError, map, Observable, throwError } from 'rxjs';
+import { DestroyRef, Injectable, WritableSignal, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import jwtDecode from 'jwt-decode';
+import { catchError, map, Observable, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import UserData from '../models/user-data';
-import { NotificationService } from './notification.service';
+import { landingFor, landings, Roles } from '../auth/roles.types';
 import ChangePasswordDto from '../models/change-password-dto';
+import TokenPayload from '../models/token-payload';
+import UserData, { Session } from '../models/user-data';
 
 const BASE_URL = environment.baseUrl + '/auth';
 
-@Injectable({
-  providedIn: 'root',
-})
+export interface DpmDraft {
+  attempt?: WritableSignal<'sending' | 'uncertain' | 'succeeded' | 'rejected'>;
+  dpmDate?: Date | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  name?: string | null;
+  block?: string | null;
+  location?: string | null;
+  type?: number | null;
+  notes?: string | null;
+}
+
+interface ReturnIntent {
+  url: string;
+  roles: Roles[];
+}
+
+@Injectable({ providedIn: 'root' })
 export class AuthService {
   private http = inject(HttpClient);
-  private notificationService = inject(NotificationService);
+  private router = inject(Router);
+  private identity = signal(new UserData());
+  private owner?: number;
+  private pending?: ReturnIntent;
+  private active?: ReturnIntent;
+  private savedDraft?: DpmDraft;
+  private timer?: number;
+  private token = localStorage.getItem('token');
+  private epoch = 0;
+  private lockedToken: string | null = null;
 
-  userData: UserData;
-
-  constructor() {
-    this.userData = new UserData();
-    this.setUserData();
+  get userData() {
+    return this.identity();
+  }
+  get generation() {
+    return this.epoch;
   }
 
-  login(username: string, password: string): Observable<{ token: string }> {
-    return this.http.post<{ token: string }>(BASE_URL + '/login', {
-      username,
-      password,
+  constructor() {
+    for (const key of ['role', 'username', 'exp']) localStorage.removeItem(key);
+    const checkStorage = (event: StorageEvent) => {
+      if (
+        (event.key === null || event.key === 'token') &&
+        localStorage.getItem('token') !== (this.token ?? this.lockedToken)
+      )
+        this.lockTab();
+    };
+    const checkTime = () => {
+      if (this.userData.token) this.isAuthenticated();
+    };
+    window.addEventListener('storage', checkStorage);
+    window.addEventListener('pageshow', checkTime);
+    document.addEventListener('visibilitychange', checkTime);
+    inject(DestroyRef).onDestroy(() => {
+      window.clearTimeout(this.timer);
+      window.removeEventListener('storage', checkStorage);
+      window.removeEventListener('pageshow', checkTime);
+      document.removeEventListener('visibilitychange', checkTime);
     });
   }
 
-  logout() {
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    localStorage.removeItem('exp');
-    localStorage.removeItem('username');
-    this.userData.clear();
+  get draft() {
+    return this.userData.accountId === this.owner && !this.userData.changeRequired
+      ? this.savedDraft
+      : undefined;
   }
 
-  saveToken(token: string) {
-    const payload = jwtDecode(token) as TokenPayload;
-    localStorage.setItem('token', token);
-    localStorage.setItem('role', payload.role);
-    localStorage.setItem('exp', String(payload.exp));
-    localStorage.setItem('username', payload.sub);
-    this.setUserData();
+  saveDraft(accountId: number, draft?: DpmDraft) {
+    if (
+      accountId === this.owner &&
+      this.userData.accountId === accountId &&
+      !this.userData.changeRequired &&
+      this.userData.role !== 'DRIVER'
+    ) {
+      this.savedDraft = draft;
+    }
   }
 
-  isAuthenticated(): boolean {
-    const now = Math.floor(new Date().getTime() / 1000);
-    return now < this.userData.exp && this.userData.token != '';
+  remember(url: string, roles: Roles[]) {
+    this.pending = { url, roles };
   }
 
-  changePasswordRequired(): Observable<boolean> {
-    return this.http.get<{ required: boolean }>(BASE_URL + '/changeCheck').pipe(
-      catchError((error: HttpErrorResponse) => {
-        this.notificationService.showError('Something went wrong, please try again.', 'Error');
-        console.error(error);
-        return throwError(
-          () => new Error('Something went wrong trying to check the change password status')
-        );
-      }),
-      map(({ required }) => required)
+  entered(url: string, roles: Roles[]) {
+    this.active = { url, roles };
+  }
+
+  destination(): string {
+    const { role, changeRequired } = this.userData;
+    if (!role) return '/login';
+    if (changeRequired) return '/passwordChange';
+    const target = this.pending;
+    this.pending = undefined;
+    return target?.url ?? landingFor(role);
+  }
+
+  login(username: string, password: string): Observable<{ token: string }> {
+    const generation = ++this.epoch;
+    const before = localStorage.getItem('token');
+    return this.http.post<{ token: string }>(BASE_URL + '/login', { username, password }).pipe(
+      switchMap(({ token }) => this.verify(token, generation, before)),
+      map(({ token }) => ({ token }))
     );
   }
 
-  changePassword(dto: ChangePasswordDto): Observable<void> {
-    return this.http.patch<void>(BASE_URL + '/changePassword', dto);
+  // A token on disk is only a credential. Never authorize using its role.
+  refresh(): Observable<UserData | null> {
+    if (!this.token) return of(null);
+    if (!this.storageMatches()) return of(null);
+    const generation = this.epoch;
+    return this.verify(this.token, generation, this.token).pipe(
+      catchError(() => {
+        if (this.epoch === generation) this.reset(false);
+        return of(null);
+      })
+    );
   }
 
-  private setUserData() {
-    this.userData.token = localStorage.getItem('token') || '';
-    this.userData.role = localStorage.getItem('role') || '';
-    this.userData.username = localStorage.getItem('username') || '';
-    const exp = localStorage.getItem('exp');
-    if (exp) {
-      this.userData.exp = +exp;
+  private verify(token: string, generation: number, before: string | null): Observable<UserData> {
+    const current = () => generation === this.epoch && before === localStorage.getItem('token');
+    if (!current()) return throwError(() => new Error('Session changed'));
+    let payload: TokenPayload;
+    try {
+      payload = jwtDecode<TokenPayload>(token);
+    } catch {
+      return throwError(() => new Error('Invalid token'));
     }
+    if (
+      !Number.isSafeInteger(payload.accountId) ||
+      !Number.isSafeInteger(payload.exp) ||
+      payload.exp * 1000 <= Date.now()
+    ) {
+      return throwError(() => new Error('Sign in again'));
+    }
+    return this.http
+      .get<Session>(BASE_URL + '/session', { headers: { Authorization: 'Bearer ' + token } })
+      .pipe(
+        map((session) => {
+          if (
+            !current() ||
+            payload.exp * 1000 <= Date.now() ||
+            session.accountId !== payload.accountId ||
+            !Object.keys(landings).includes(session.role) ||
+            typeof session.changeRequired !== 'boolean' ||
+            typeof session.name !== 'string' ||
+            typeof session.username !== 'string'
+          ) {
+            throw new Error('Session could not be verified');
+          }
+          if (this.owner !== undefined && this.owner !== session.accountId) this.forget();
+          if (
+            this.owner !== undefined &&
+            this.pending &&
+            !this.pending.roles.includes(session.role)
+          )
+            this.pending = undefined;
+          if (session.role === 'DRIVER') this.savedDraft = undefined;
+          // A 401 or forced change conceals the draft before the POST's error
+          // callback runs. Only definite rejections become editable on return.
+          else if (this.savedDraft?.attempt?.() === 'rejected') {
+            this.savedDraft = { ...this.savedDraft, attempt: undefined, name: '' };
+          }
+          if (
+            this.userData.role !== session.role ||
+            this.userData.changeRequired !== session.changeRequired
+          )
+            this.epoch++;
+          this.owner = session.accountId;
+          if (before !== token) localStorage.setItem('token', token);
+          this.lockedToken = null;
+          this.token = token;
+          const user = { ...session, token, exp: payload.exp };
+          this.identity.set(user);
+          this.scheduleExpiry();
+          return user;
+        })
+      );
+  }
+
+  private scheduleExpiry() {
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(
+      () => {
+        if (this.isAuthenticated()) this.scheduleExpiry();
+      },
+      Math.min(2147483647, this.userData.exp * 1000 - Date.now())
+    );
+  }
+
+  private storageMatches() {
+    if (this.token === localStorage.getItem('token')) return true;
+    this.lockTab();
+    return false;
+  }
+
+  private rememberActive() {
+    if (!this.active) return;
+    // Query-only changes may not run the guard again. Keep its access rules
+    // while resuming the last completed navigation on the same route.
+    const completed = this.router.lastSuccessfulNavigation()?.finalUrl?.toString();
+    const { url, roles } = this.active;
+    this.remember(
+      completed && completed.split(/[?#]/, 1)[0] === url.split(/[?#]/, 1)[0] ? completed : url,
+      roles
+    );
+  }
+
+  private lockTab() {
+    const replacement = localStorage.getItem('token');
+    const previous = this.token ?? this.lockedToken;
+    let preserve = false;
+    if (this.owner !== undefined) {
+      try {
+        // An unverified claim may discard state but never grant access.
+        // A replacement stays locked until a server-verified sign-in.
+        if (replacement) preserve = jwtDecode<TokenPayload>(replacement).accountId === this.owner;
+        else if (previous) preserve = jwtDecode<TokenPayload>(previous).exp * 1000 <= Date.now();
+      } catch {
+        preserve = false;
+      }
+    }
+    if (preserve) this.rememberActive();
+    this.reset(!preserve);
+    this.lockedToken = replacement;
+    void this.router.navigateByUrl('/login');
+  }
+
+  isAuthenticated(): boolean {
+    if (!this.userData.token || !this.storageMatches()) return false;
+    if (this.userData.exp * 1000 > Date.now()) return true;
+    this.interrupt(401);
+    return false;
+  }
+
+  interrupt(status: 401 | 303 | 403) {
+    if (!this.storageMatches()) return;
+    if (status === 403) {
+      // Keep the credential for a fresh server check, withdraw all authority immediately.
+      this.withdraw();
+      void this.router.navigateByUrl('/errors/403');
+      return;
+    }
+    this.rememberActive();
+    if (status === 303) {
+      this.epoch++;
+      this.identity.update((user) => ({ ...user, changeRequired: true }));
+      void this.router.navigateByUrl('/passwordChange');
+    } else {
+      if (!this.pending && this.userData.role && !this.userData.changeRequired)
+        this.remember(this.router.url, [this.userData.role]);
+      this.reset(false);
+      void this.router.navigateByUrl('/login');
+    }
+  }
+
+  logout(): boolean {
+    if (!this.storageMatches()) return true;
+    if (this.savedDraft && !window.confirm('Sign out and discard your unsaved New DPM?'))
+      return false;
+    this.reset(true);
+    return true;
+  }
+
+  private forget() {
+    this.pending = undefined;
+    this.savedDraft = undefined;
+    this.owner = undefined;
+  }
+
+  private withdraw() {
+    window.clearTimeout(this.timer);
+    this.epoch++;
+    this.identity.set(new UserData());
+    this.active = undefined;
+  }
+
+  private reset(discard: boolean) {
+    this.withdraw();
+    if (discard) this.forget();
+    if (this.token && this.token === localStorage.getItem('token'))
+      localStorage.removeItem('token');
+    this.token = null;
+    this.lockedToken = null;
+  }
+
+  changePasswordRequired(): Observable<boolean> {
+    return of(this.userData.changeRequired);
+  }
+
+  changePassword(dto: ChangePasswordDto): Observable<void> {
+    return this.http.patch<void>(BASE_URL + '/changePassword', dto).pipe(
+      switchMap(() => this.refresh()),
+      map((user) => {
+        if (!user || user.changeRequired) {
+          void this.router.navigateByUrl('/login');
+          throw new HttpErrorResponse({ status: 401 });
+        }
+      })
+    );
   }
 }

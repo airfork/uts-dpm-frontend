@@ -28,10 +28,16 @@
             "inlineStyleLanguage": "css",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/assets",
+              {
+                "glob": "OFL.txt",
+                "input": "docs/design-system",
+                "output": "/assets/source-sans-3/"
+              }
             ],
             "styles": [
               "src/styles.css",
+              "docs/design-system/theme.css",
               {
                 "input": "node_modules/primeicons/primeicons.css",
                 "bundleName": "prime-icons",
@@ -119,10 +125,16 @@
             "inlineStyleLanguage": "css",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/assets",
+              {
+                "glob": "OFL.txt",
+                "input": "docs/design-system",
+                "output": "/assets/source-sans-3/"
+              }
             ],
             "styles": [
               "src/styles.css",
+              "docs/design-system/theme.css",
               {
                 "input": "node_modules/primeicons/primeicons.css",
                 "bundleName": "prime-icons",

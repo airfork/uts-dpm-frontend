@@ -7,7 +7,9 @@ const { pathToFileURL } = require('node:url');
 const read = (name) => readFileSync(join(__dirname, name), 'utf8');
 function inline() {
   const font = readFileSync(join(__dirname, 'source-sans-3.woff2')).toString('base64');
-  const css = read('system.css').replace('source-sans-3.woff2', 'data:font/woff2;base64,' + font);
+  const css = read('system.css')
+    .replace("@import './theme.css';", () => read('theme.css'))
+    .replace('source-sans-3.woff2', 'data:font/woff2;base64,' + font);
   return read('index.html')
     .replace(
       '<link rel="stylesheet" href="system.css" />',
@@ -22,7 +24,7 @@ function inline() {
 async function check() {
   const html = inline();
   assert(Buffer.byteLength(html) < 512 * 1024);
-  for (const dependency of ['system.css', 'guide.css', 'guide.js', 'source-sans-3.woff2'])
+  for (const dependency of ['theme.css', 'system.css', 'guide.css', 'guide.js', 'source-sans-3.woff2'])
     assert(!html.includes(dependency), dependency);
   const browser = await chromium.launch();
   try {

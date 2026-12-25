@@ -32,19 +32,18 @@ export class LoginComponent {
   showPassword = signal(false);
 
   onSubmit() {
+    if (this.loading()) return;
     this.loading.set(true);
     const values = this.loginFormGroup.value;
     this.authService.login(values.username!, values.password!).subscribe({
-      next: ({ token }) => {
-        this.authService.saveToken(token);
+      next: () => {
         this.loginFormGroup.reset();
-        this.router.navigate(['/']);
+        this.router.navigateByUrl(this.authService.destination());
       },
       error: (error: HttpErrorResponse) => {
         this.loading.set(false);
         if (error.status === 401) this.badCredentials.set(true);
         else {
-          console.error(error);
           this.notificationService.showError('Something went wrong, please try again', 'Error');
         }
       },

@@ -9,7 +9,12 @@
       "
     />
 
-    @if (!loading()) {
+    @if (unavailable()) {
+      <p role="alert">We couldn’t confirm today’s AutoGen status. Check it before submitting.</p>
+      <app-button variant="outline" (click)="load()">Check status</app-button>
+    } @else if (!loading() && submittedTime() && !autogenDpms().length) {
+      <p role="status">AutoGen was already submitted today. Batch details are unavailable.</p>
+    } @else if (!loading()) {
       @if (autogenDpms().length > 0) {
         <!-- Summary Statistics - Mobile Compact -->
         <div

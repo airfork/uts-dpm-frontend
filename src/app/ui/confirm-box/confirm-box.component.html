@@ -1,12 +1,16 @@
-<app-modal [open]="isOpen()" [size]="'sm'" (close)="requestClose()">
-  <h3 modal-header class="text-xl font-semibold text-base-content">{{ title() }}</h3>
-  <div modal-body>
-    <p class="text-base text-base-content/80">{{ message() }}</p>
-  </div>
-  <div modal-footer class="flex justify-end gap-2">
-    <app-button variant="ghost" (click)="requestClose()"> Cancel </app-button>
-    <app-button variant="primary" (click)="confirm()">
+<app-modal [open]="isOpen()" size="sm" (close)="requestClose()">
+  <h2 modal-header class="text-xl font-semibold">{{ title() }}</h2>
+  <p modal-body>{{ message() }}</p>
+  <div modal-footer class="flex flex-wrap justify-end gap-2">
+    <button type="button" class="action px-3 py-2" data-modal-cancel (click)="requestClose()">
+      Cancel
+    </button>
+    <button
+      type="button"
+      class="action primary rounded-lg bg-primary-600 px-3 py-2 text-white"
+      (click)="confirm()"
+    >
       {{ confirmText() || 'Confirm' }}
-    </app-button>
+    </button>
   </div>
 </app-modal>

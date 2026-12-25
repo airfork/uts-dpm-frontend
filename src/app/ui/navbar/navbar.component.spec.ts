@@ -1,239 +1,210 @@
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
+import { BehaviorSubject } from 'rxjs';
+import { landingFor, Roles } from '../../auth/roles.types';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
 import { NavbarComponent } from './navbar.component';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
-import { Router } from '@angular/router';
-import { RouterTestingModule } from '@angular/router/testing';
+import { DPM_ROUTES } from '../../dpms/dpms.routes';
+import { USERS_ROUTES } from '../../users/users.routes';
 
 describe('NavbarComponent', () => {
-  let component: NavbarComponent;
+  const role = signal('ADMIN');
+  const logout = jasmine.createSpy('logout');
+  const showInfo = jasmine.createSpy('showInfo');
   let fixture: ComponentFixture<NavbarComponent>;
-  let authServiceSpy: jasmine.SpyObj<AuthService>;
-  let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
+  let host: HTMLElement;
   let router: Router;
+  const viewport = new BehaviorSubject<BreakpointState>({ matches: false, breakpoints: {} });
+  let savedTheme: string | null;
 
-  beforeEach(async () => {
-    authServiceSpy = jasmine.createSpyObj('AuthService', ['logout'], {
-      userData: {
-        role: 'ADMIN',
-        token: 'test-token',
-        exp: 9999999999,
-        username: 'admin@example.com',
-      },
-    });
-    notificationServiceSpy = jasmine.createSpyObj('NotificationService', ['showInfo']);
-
-    await TestBed.configureTestingModule({
-      imports: [NavbarComponent, RouterTestingModule.withRoutes([])],
-      providers: [
-        { provide: AuthService, useValue: authServiceSpy },
-        { provide: NotificationService, useValue: notificationServiceSpy },
-      ],
-    }).compileComponents();
-
-    router = TestBed.inject(Router);
-    spyOn(router, 'navigate').and.returnValue(Promise.resolve(true));
-
-    fixture = TestBed.createComponent(NavbarComponent);
-    component = fixture.componentInstance;
-
-    // Mock localStorage for theme testing
+  beforeEach(() => {
+    savedTheme = document.documentElement.getAttribute('data-theme');
     spyOn(localStorage, 'getItem').and.returnValue('light');
     spyOn(localStorage, 'setItem');
-    spyOn(document.documentElement, 'setAttribute');
-
+    viewport.next({ matches: false, breakpoints: {} });
+    role.set('ADMIN');
+    logout.calls.reset();
+    logout.and.returnValue(true);
+    showInfo.calls.reset();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BreakpointObserver, useValue: { observe: () => viewport } },
+        provideRouter([{ path: '**', children: [] }]),
+        {
+          provide: AuthService,
+          useValue: {
+            logout,
+            get userData() {
+              return { name: 'Dana Miller', username: 'dana@example.org', role: role() };
+            },
+          },
+        },
+        { provide: NotificationService, useValue: { showInfo } },
+      ],
+    });
+    router = TestBed.inject(Router);
+    fixture = TestBed.createComponent(NavbarComponent);
+    host = fixture.nativeElement;
     fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  afterEach(() => {
+    if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+    else document.documentElement.removeAttribute('data-theme');
   });
 
-  describe('initial state', () => {
-    it('should have dropdown closed by default', () => {
-      expect(component.isDropdownOpen()).toBe(false);
-    });
+  function button(label: string) {
+    return Array.from(host.querySelectorAll('button')).find(
+      (element) => (element.getAttribute('aria-label') || element.textContent.trim()) === label
+    )!;
+  }
 
-    it('should have links defined', () => {
-      expect(component.links).toBeDefined();
-      expect(component.links.length).toBeGreaterThan(0);
-    });
+  function click(label: string) {
+    const trigger = button(label);
+    trigger.click();
+    fixture.detectChanges();
+    return trigger;
+  }
 
-    it('should have navigation links with correct structure', () => {
-      const dpmLink = component.links.find((l) => l.name === 'DPM');
-      expect(dpmLink).toBeDefined();
-      expect(dpmLink?.path).toBe('/dpm');
-      expect(dpmLink?.allowedRoles).toContain('ADMIN');
+  const staff = ['New DPM', 'AutoGen'];
+  const review = [...staff, 'Approvals', 'Exports'];
+  for (const [current, labels] of Object.entries({
+    DRIVER: ['My DPMs'],
+    SUPERVISOR: staff,
+    MANAGER: review,
+    ADMIN: [...review, 'Administration'],
+    ANALYST: [...staff, 'Exports'],
+  })) {
+    it('exposes only available tasks in order for ' + current, () => {
+      role.set(current);
+      fixture.detectChanges();
+      expect(
+        Array.from(host.querySelectorAll('nav a, nav button')).map((el) => el.textContent?.trim())
+      ).toEqual(labels);
+      click('Account');
+      expect(host.textContent).toContain('Dana Miller');
+      expect(host.textContent).toContain('dana@example.org');
+      expect(host.textContent).toContain(current[0] + current.slice(1).toLowerCase());
+      expect(host.querySelector('a[href="/"]')?.textContent?.trim()).toBe('My DPMs');
+      expect(host.querySelectorAll('a[href="/"]').length).toBe(1);
     });
+  }
 
-    it('should have logout link without path', () => {
-      const logoutLink = component.links.find((l) => l.name === 'Logout');
-      expect(logoutLink).toBeDefined();
-      expect(logoutLink?.path).toBeUndefined();
+  it('retains the active task and all permitted destinations on a compact screen', async () => {
+    viewport.next({
+      matches: true,
+      breakpoints: { '(max-width: 56rem)': true, '(max-width: 37rem)': true },
     });
+    await router.navigateByUrl('/dpm?tab=edit');
+    fixture.detectChanges();
+    expect(host.querySelector('nav')?.textContent).toContain('DPM types');
+    expect(host.querySelector('nav a')).toBeNull();
+    click('Menu');
+    expect(host.querySelector('nav [aria-current]')?.textContent?.trim()).toBe('DPM types');
+    expect(host.querySelectorAll('nav a').length).toBe(6);
+    click('Account');
+    expect(host.querySelector('nav a')).toBeNull();
+    expect(button('Sign out')).toBeDefined();
   });
 
-  describe('toggleDropdown', () => {
-    it('should toggle dropdown from closed to open', () => {
-      expect(component.isDropdownOpen()).toBe(false);
-      component.toggleDropdown();
-      expect(component.isDropdownOpen()).toBe(true);
-    });
-
-    it('should toggle dropdown from open to closed', () => {
-      component.isDropdownOpen.set(true);
-      component.toggleDropdown();
-      expect(component.isDropdownOpen()).toBe(false);
-    });
+  it('activates the correct task on each fresh landing', async () => {
+    const landings: Record<Roles, string> = {
+      ADMIN: 'Approvals',
+      MANAGER: 'Approvals',
+      SUPERVISOR: 'New DPM',
+      DRIVER: 'My DPMs',
+      ANALYST: 'Exports',
+    };
+    for (const current of Object.keys(landings) as Roles[]) {
+      role.set(current);
+      await router.navigateByUrl(landingFor(current));
+      fixture.detectChanges();
+      expect(host.querySelector('nav [aria-current]')?.textContent?.trim()).toBe(landings[current]);
+    }
   });
 
-  describe('closeDropdown', () => {
-    it('should close the dropdown', () => {
-      component.isDropdownOpen.set(true);
-      component.closeDropdown();
-      expect(component.isDropdownOpen()).toBe(false);
-    });
+  it('uses the old bookmarks and rechecks access when only the DPM tab changes', () => {
+    const pages = DPM_ROUTES[0].children!;
+    expect(pages.map((page) => page.path)).toEqual(
+      jasmine.arrayContaining(['', 'dpm', 'autogen', 'datagen', 'approvals'])
+    );
+    expect(pages.find((page) => page.path === 'dpm')?.runGuardsAndResolvers).toBe(
+      'paramsOrQueryParamsChange'
+    );
+    expect(
+      USERS_ROUTES[0].children?.find((page) => page.path === ':id')?.data?.['allowedRoles']
+    ).toEqual(['ADMIN']);
+    click('Administration');
+    for (const [href, label] of Object.entries({
+      '/dpm': 'New DPM',
+      '/dpm?tab=edit': 'DPM types',
+      '/datagen': 'Exports',
+      '/autogen': 'AutoGen',
+      '/users': 'Users',
+      '/approvals': 'Approvals',
+    }))
+      expect(host.querySelector('a[href="' + href + '"]')?.textContent?.trim()).toBe(label);
   });
 
-  describe('menuItemClick', () => {
-    it('should close dropdown', () => {
-      component.isDropdownOpen.set(true);
-      component.menuItemClick();
-      expect(component.isDropdownOpen()).toBe(false);
-    });
-
-    it('should blur active element', () => {
-      const mockElement = document.createElement('button');
-      spyOn(mockElement, 'blur');
-      spyOnProperty(document, 'activeElement', 'get').and.returnValue(mockElement);
-
-      component.menuItemClick();
-
-      expect(mockElement.blur).toHaveBeenCalled();
-    });
+  it('distinguishes the edit tab from entry and highlights administration on deep links', async () => {
+    for (const [url, label] of [
+      ['/dpm?tab=new', 'New DPM'],
+      ['/dpm?tab=edit', 'DPM types'],
+      ['/users/42', 'Users'],
+      ['/datagen', 'Exports'],
+    ]) {
+      await router.navigateByUrl(url);
+      fixture.detectChanges();
+      if (label === 'Users' || label === 'DPM types') click('Administration');
+      expect(
+        Array.from(host.querySelectorAll('[aria-current="page"]')).map((el) =>
+          el.textContent?.trim()
+        )
+      ).toEqual([label]);
+    }
   });
 
-  describe('logoutClick', () => {
-    it('should call menuItemClick', () => {
-      spyOn(component, 'menuItemClick');
-      component.logoutClick();
-      expect(component.menuItemClick).toHaveBeenCalled();
-    });
-
-    it('should call authService.logout', () => {
-      component.logoutClick();
-      expect(authServiceSpy.logout).toHaveBeenCalled();
-    });
-
-    it('should navigate to login', fakeAsync(() => {
-      component.logoutClick();
-      tick();
-      expect(router.navigate).toHaveBeenCalledWith(['/login']);
-    }));
-
-    it('should show notification after navigation', fakeAsync(() => {
-      component.logoutClick();
-      tick();
-      expect(notificationServiceSpy.showInfo).toHaveBeenCalledWith('Logged out');
-    }));
+  it('closes on Escape with focus restored, outside click and role loss', () => {
+    const trigger = click('Account');
+    button('Sign out').focus();
+    button('Sign out').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    click('Account');
+    document.body.click();
+    fixture.detectChanges();
+    expect(button('Sign out')).toBeUndefined();
+    click('Administration');
+    role.set('DRIVER');
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain('Users');
   });
 
-  describe('toggleTheme', () => {
-    it('should toggle from light to dark', () => {
-      component.currentTheme.set('light');
-      component.toggleTheme();
-      expect(component.currentTheme()).toBe('dark');
-    });
-
-    it('should toggle from dark to light', () => {
-      component.currentTheme.set('dark');
-      component.toggleTheme();
-      expect(component.currentTheme()).toBe('light');
-    });
-
-    it('should update document data-theme attribute', () => {
-      component.currentTheme.set('light');
-      component.toggleTheme();
-      expect(document.documentElement.setAttribute).toHaveBeenCalledWith('data-theme', 'dark');
-    });
-
-    it('should save theme to localStorage', () => {
-      component.currentTheme.set('light');
-      component.toggleTheme();
-      expect(localStorage.setItem).toHaveBeenCalledWith('theme', 'dark');
-    });
+  it('honors cancelled sign out, then navigates on confirmed sign out', async () => {
+    logout.and.returnValue(false);
+    click('Account');
+    click('Sign out');
+    expect(logout).toHaveBeenCalled();
+    expect(router.url).toBe('/');
+    logout.and.returnValue(true);
+    if (!button('Sign out')) click('Account');
+    click('Sign out');
+    await fixture.whenStable();
+    expect(router.url).toBe('/login');
+    expect(showInfo).toHaveBeenCalled();
   });
 
-  describe('handleClickOutside', () => {
-    it('should close dropdown when clicking outside', () => {
-      component.isDropdownOpen.set(true);
-
-      const mockTarget = document.createElement('div');
-      const event = { target: mockTarget } as unknown as MouseEvent;
-
-      component.handleClickOutside(event);
-      expect(component.isDropdownOpen()).toBe(false);
-    });
-  });
-
-  describe('handleEscapeKey', () => {
-    it('should close dropdown on Escape key', () => {
-      component.isDropdownOpen.set(true);
-      const event = new KeyboardEvent('keydown', { key: 'Escape' });
-      component.handleEscapeKey(event);
-      expect(component.isDropdownOpen()).toBe(false);
-    });
-
-    it('should not close on other keys', () => {
-      component.isDropdownOpen.set(true);
-      const event = new KeyboardEvent('keydown', { key: 'Enter' });
-      component.handleEscapeKey(event);
-      expect(component.isDropdownOpen()).toBe(true);
-    });
-  });
-
-  describe('document listeners', () => {
-    it('should add listeners when dropdown opens', () => {
-      spyOn(document, 'addEventListener');
-      component.addDocumentListeners();
-      expect(document.addEventListener).toHaveBeenCalledWith('click', component.handleClickOutside);
-      expect(document.addEventListener).toHaveBeenCalledWith('keydown', component.handleEscapeKey);
-    });
-
-    it('should remove listeners when dropdown closes', () => {
-      spyOn(document, 'removeEventListener');
-      component.removeDocumentListeners();
-      expect(document.removeEventListener).toHaveBeenCalledWith(
-        'click',
-        component.handleClickOutside
-      );
-      expect(document.removeEventListener).toHaveBeenCalledWith(
-        'keydown',
-        component.handleEscapeKey
-      );
-    });
-  });
-
-  describe('links configuration', () => {
-    it('should have DPM link for ADMIN, ANALYST, MANAGER, SUPERVISOR', () => {
-      const link = component.links.find((l) => l.name === 'DPM');
-      expect(link?.allowedRoles).toEqual(['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR']);
-    });
-
-    it('should have Users link only for ADMIN', () => {
-      const link = component.links.find((l) => l.name === 'Users');
-      expect(link?.allowedRoles).toEqual(['ADMIN']);
-    });
-
-    it('should have Approvals link for ADMIN and MANAGER', () => {
-      const link = component.links.find((l) => l.name === 'Approvals');
-      expect(link?.allowedRoles).toEqual(['ADMIN', 'MANAGER']);
-    });
-
-    it('should have Logout link for all roles', () => {
-      const link = component.links.find((l) => l.name === 'Logout');
-      expect(link?.allowedRoles).toContain('ADMIN');
-      expect(link?.allowedRoles).toContain('DRIVER');
-    });
+  it('offers a separate persistent theme choice', () => {
+    click('Switch to dark mode');
+    expect(localStorage.setItem).toHaveBeenCalledWith('theme', 'dark');
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    click('Switch to light mode');
+    expect(document.documentElement.dataset['theme']).toBe('light');
   });
 });

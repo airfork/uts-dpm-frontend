@@ -1,13 +1,19 @@
-export default class UserData {
-  token: string = '';
-  exp: number = 0;
-  role: string = '';
-  username: string = '';
+import { Roles } from '../auth/roles.types';
 
-  clear() {
-    this.token = '';
-    this.exp = 0;
-    this.role = '';
-    this.username = '';
-  }
+export interface Session {
+  accountId: number;
+  username: string;
+  name: string;
+  role: Roles;
+  changeRequired: boolean;
+}
+
+export default class UserData {
+  token = '';
+  exp = 0;
+  role: Roles | '' = '';
+  username = '';
+  name = '';
+  accountId = 0;
+  changeRequired = false;
 }

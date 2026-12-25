@@ -1,0 +1,95 @@
+@if (missing()) {
+  <div class="notice">
+    <p [id]="prefix + 'unavailable-message'">This record is unavailable.</p>
+    <button
+      #back
+      class="action"
+      type="button"
+      [attr.aria-describedby]="prefix + 'unavailable-message'"
+      (click)="dismissMissing()"
+    >
+      Back to records
+    </button>
+  </div>
+}
+@if (records().length) {
+  <div class="ledger headings" aria-hidden="true">
+    <span>Shift date</span><span>DPM type</span><span>Block</span><span>Points</span>
+  </div>
+  @for (row of visible(); track row.id) {
+    @let expanded = selectedId() === row.id;
+    @let amount = row.points | signedPoints;
+    <button
+      #summary
+      type="button"
+      class="ledger record numbers"
+      [attr.aria-expanded]="expanded"
+      [attr.aria-controls]="prefix + row.id"
+      [attr.aria-label]="
+        'Shift date ' +
+        row.shiftDate +
+        ', ' +
+        row.name +
+        ', ' +
+        row.reference +
+        ', Block ' +
+        row.block +
+        ', ' +
+        amount
+      "
+      (focus)="remember(row.id)"
+      (click)="selectedId.set(expanded ? null : row.id)"
+    >
+      <time>{{ row.shiftDate }}</time>
+      <span class="name"
+        >{{ row.name }} <small>{{ row.reference }}</small></span
+      >
+      <span>{{ row.block }}</span>
+      <span class="amount">{{ amount }}</span>
+      <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
+    </button>
+    <div class="extra" [id]="prefix + row.id" [hidden]="!expanded">
+      @if (expanded) {
+        <p>{{ row.notes || 'No notes.' }}</p>
+      }
+    </div>
+  }
+  <div class="group between pager">
+    <small class="numbers" role="status"
+      >{{ start() + 1 }}–{{ start() + visible().length }} of {{ records().length }}</small
+    >
+    <div class="group">
+      <select
+        #sizeControl
+        class="control page-size"
+        aria-label="Rows per page"
+        [value]="desktopSize()"
+        (change)="desktopSize.set(+sizeControl.value)"
+      >
+        <option value="10">10 rows</option>
+        <option value="25">25 rows</option>
+        <option value="50">50 rows</option>
+      </select>
+      <button
+        class="action icon outline"
+        type="button"
+        aria-label="Previous page"
+        [disabled]="start() === 0"
+        (click)="turn(-1)"
+      >
+        <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
+      </button>
+      <button
+        class="action icon outline"
+        type="button"
+        aria-label="Next page"
+        [disabled]="start() + visible().length === records().length"
+        (click)="turn(1)"
+      >
+        <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+      </button>
+    </div>
+  </div>
+} @else if (!missing()) {
+  <p role="status">{{ emptyMessage() }}</p>
+}

@@ -16,9 +16,10 @@ describe('LoginComponent', () => {
   let routerSpy: jasmine.SpyObj<Router>;
 
   beforeEach(async () => {
-    authServiceSpy = jasmine.createSpyObj('AuthService', ['login', 'saveToken']);
+    authServiceSpy = jasmine.createSpyObj('AuthService', ['login', 'destination']);
     authServiceSpy.login.and.returnValue(of({ token: 'test-token' }));
 
+    authServiceSpy.destination.and.returnValue('/dpm?tab=new');
     notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
       'showSuccess',
       'showError',
@@ -26,8 +27,8 @@ describe('LoginComponent', () => {
       'showInfo',
     ]);
 
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
-    routerSpy.navigate.and.returnValue(Promise.resolve(true));
+    routerSpy = jasmine.createSpyObj('Router', ['navigateByUrl']);
+    routerSpy.navigateByUrl.and.returnValue(Promise.resolve(true));
 
     await TestBed.configureTestingModule({
       imports: [LoginComponent],
@@ -109,9 +110,9 @@ describe('LoginComponent', () => {
       expect(authServiceSpy.login).toHaveBeenCalledWith('test@example.com', 'password123');
     });
 
-    it('should save token on successful login', () => {
+    it('should request a destination after successful login', () => {
       component.onSubmit();
-      expect(authServiceSpy.saveToken).toHaveBeenCalledWith('test-token');
+      expect(authServiceSpy.destination).toHaveBeenCalled();
     });
 
     it('should reset form on successful login', () => {
@@ -120,9 +121,9 @@ describe('LoginComponent', () => {
       expect(component.loginFormGroup.get('password')?.value).toBeNull();
     });
 
-    it('should navigate to home on successful login', () => {
+    it('should navigate to the authorized destination on successful login', () => {
       component.onSubmit();
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dpm?tab=new');
     });
 
     it('should set badCredentials on 401 error', () => {
@@ -154,7 +155,7 @@ describe('LoginComponent', () => {
       expect(component.loading()).toBe(false);
     });
 
-    it('should log error to console on non-401 error', () => {
+    it('should keep credentials out of the console on non-401 error', () => {
       const error = new HttpErrorResponse({
         status: 500,
         statusText: 'Server Error',
@@ -163,7 +164,7 @@ describe('LoginComponent', () => {
 
       component.onSubmit();
 
-      expect(console.error).toHaveBeenCalledWith(error);
+      expect(console.error).not.toHaveBeenCalled();
     });
   });
 

@@ -1,43 +1,78 @@
-import { Component, DOCUMENT, inject, signal, ViewEncapsulation } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  DOCUMENT,
+  inject,
+  signal,
+  ViewEncapsulation,
+} from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SignedPointsPipe } from '../shared/pipes/signed-points.pipe';
+import { IdentityLookupComponent } from '../ui/autocomplete/identity-lookup.component';
+import { ButtonComponent } from '../ui/button/button.component';
+import { FormFieldComponent } from '../ui/form-field/form-field.component';
+import { ServiceDateComponent } from '../ui/service-date/service-date.component';
+import { EASTERN_TODAY } from '../ui/service-date/service-day';
+import { DecisionExamplesComponent } from './decision-examples.component';
+import { HistoryExamplesComponent } from './history-examples.component';
 
 @Component({
   selector: 'app-foundations',
   standalone: true,
-  imports: [SignedPointsPipe],
+  imports: [
+    ReactiveFormsModule,
+    SignedPointsPipe,
+    IdentityLookupComponent,
+    FormFieldComponent,
+    ButtonComponent,
+    ServiceDateComponent,
+    DecisionExamplesComponent,
+    HistoryExamplesComponent,
+  ],
   encapsulation: ViewEncapsulation.None,
-  styleUrl: '../../../docs/design-system/system.css',
-  template: `
-    <main
-      class="uts"
-      data-testid="uts-foundations-fixture"
-      [attr.data-theme]="dark() ? 'dark' : 'light'"
-    >
-      <div
-        class="stack"
-        style="max-width: 42rem; margin: auto; padding: var(--space-6) var(--space-4)"
-      >
-        <header class="group between">
-          <h1>UTS DPM · Foundations</h1>
-          <button type="button" class="action outline" (click)="dark.set(!dark())">
-            {{ dark() ? 'Use light theme' : 'Use dark theme' }}
-          </button>
-        </header>
-        <section aria-labelledby="points-heading">
-          <h2 id="points-heading">Point amounts</h2>
-          <ul class="numbers" aria-labelledby="points-heading">
-            @for (amount of amounts; track amount) {
-              <li style="padding: var(--space-3) 0; border-bottom: 1px solid var(--line)">
-                {{ amount | signedPoints }}
-              </li>
-            }
-          </ul>
-        </section>
-      </div>
-    </main>
-  `,
+  styleUrls: ['../../../docs/design-system/system.css', './foundations.component.css'],
+  templateUrl: './foundations.component.html',
 })
 export class FoundationsComponent {
+  private readonly changeDetector = inject(ChangeDetectorRef);
   readonly dark = signal(inject(DOCUMENT).documentElement.getAttribute('data-theme') === 'dark');
   readonly amounts = [2, -1, 0, null];
+  readonly drivers = [
+    { id: 11, label: 'Alex Kim', detail: 'Driver 11' },
+    { id: 12, label: 'Alex Kim', detail: 'Driver 12' },
+    { id: 13, label: 'Avery Lindqvist' },
+    { id: 14, label: 'Riley Patel' },
+  ];
+  readonly types = [
+    { id: 1, label: 'Off route', detail: 'Service', points: -1 },
+    { id: 2, label: 'Customer commendation', detail: 'Recognition', points: 2 },
+    { id: 3, label: 'Picked up block', detail: 'Coverage', points: 1 },
+    { id: 4, label: 'Picked up block', detail: 'Training', points: 0 },
+  ];
+  readonly form = new FormGroup({
+    driver: new FormControl<number | null>(null, Validators.required),
+    type: new FormControl<number | null>(null, Validators.required),
+    date: new FormControl(inject(EASTERN_TODAY)(), Validators.required),
+    block: new FormControl('', [
+      Validators.required,
+      Validators.pattern(/\S/),
+      Validators.maxLength(5),
+    ]),
+    location: new FormControl('', [
+      Validators.required,
+      Validators.pattern(/\S/),
+      Validators.maxLength(5),
+    ]),
+    start: new FormControl('', Validators.required),
+    end: new FormControl('', Validators.required),
+  });
+  readonly points = new FormControl<number | null>(0, Validators.required);
+  readonly checked = signal(false);
+
+  checkFields(form: HTMLFormElement) {
+    this.form.markAllAsTouched();
+    this.checked.set(this.form.valid);
+    this.changeDetector.detectChanges();
+    form.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
+  }
 }

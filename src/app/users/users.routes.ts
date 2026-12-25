@@ -1,3 +1,4 @@
+import { access } from '../ui/navbar/navigation';
 import { Routes } from '@angular/router';
 import { UsersComponent } from './users/users.component';
 import { authChildGuard } from '../auth/auth.guard';
@@ -11,7 +12,7 @@ export const USERS_ROUTES: Routes = [
     component: UsersComponent,
     canActivateChild: [authChildGuard],
     data: {
-      allowedRoles: ['ADMIN'],
+      allowedRoles: access.admin,
     },
     children: [
       {
@@ -19,7 +20,7 @@ export const USERS_ROUTES: Routes = [
         component: UsersListComponent,
         title: GenerateTitle('Users'),
         data: {
-          allowedRoles: ['ADMIN'],
+          allowedRoles: access.admin,
         },
       },
       {
@@ -27,7 +28,7 @@ export const USERS_ROUTES: Routes = [
         component: UserDetailComponent,
         title: GenerateTitle('User Details'),
         data: {
-          allowedRoles: ['ADMIN'],
+          allowedRoles: access.admin,
         },
       },
     ],

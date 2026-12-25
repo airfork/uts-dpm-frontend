@@ -12,14 +12,16 @@
     <script>
       // Initialize theme from localStorage or system preference before page renders to prevent flash
       (function () {
-        const savedTheme = localStorage.getItem('theme');
-        if (savedTheme) {
-          document.documentElement.setAttribute('data-theme', savedTheme);
-        } else {
-          // No saved preference - use system preference and set attribute explicitly
-          const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          document.documentElement.setAttribute('data-theme', systemPrefersDark ? 'dark' : 'light');
+        let theme;
+        try {
+          theme = localStorage.getItem('theme');
+        } catch {
+          // Storage can be blocked. The in-tab switch still works.
         }
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
       })();
     </script>
   </head>

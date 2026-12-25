@@ -19,6 +19,19 @@ describe('ButtonComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('uses the guide action and blocks repeated submit keys in UTS mode', () => {
+    fixture.componentRef.setInput('uts', true);
+    fixture.componentRef.setInput('id', 'verify');
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button');
+    expect(button.className).toBe('action primary');
+    expect(
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true })
+      )
+    ).toBeFalse();
+  });
+
   describe('default values', () => {
     it('should have primary variant by default', () => {
       expect(component.variant()).toBe('primary');

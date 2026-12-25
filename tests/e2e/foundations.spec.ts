@@ -8,15 +8,18 @@ for (const width of [320, 390, 768, 1280]) {
     const sample = page.getByTestId('uts-foundations-fixture');
     await expect(sample).toHaveCSS('background-color', 'rgb(253, 254, 254)');
     await expect(sample.locator('h1')).toHaveCSS('font-weight', '700');
-    await expect(sample.locator('h2')).toHaveCSS('font-weight', '700');
-    await expect(sample.locator('button')).toHaveCSS('font-weight', '600');
-    await expect(sample.locator('ul')).toHaveCSS('font-variant-numeric', 'tabular-nums');
-    await expect(sample.getByRole('listitem')).toHaveText([
-      '+2 pts',
-      '−1 pt',
-      '0 pts',
-      'Unavailable',
-    ]);
+    await expect(sample.locator('#points-heading')).toHaveCSS('font-weight', '700');
+    await expect(sample.getByRole('button', { name: 'Use dark theme' })).toHaveCSS(
+      'font-weight',
+      '600'
+    );
+    await expect(sample.getByRole('list', { name: 'Point amounts' })).toHaveCSS(
+      'font-variant-numeric',
+      'tabular-nums'
+    );
+    await expect(
+      sample.getByRole('list', { name: 'Point amounts' }).getByRole('listitem')
+    ).toHaveText(['+2 pts', '−1 pt', '0 pts', 'Unavailable']);
     expect(
       await sample.evaluate(async (el) => {
         const faces = await document.fonts.load('600 16px "Source Sans 3"');

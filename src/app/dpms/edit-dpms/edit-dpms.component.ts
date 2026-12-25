@@ -126,6 +126,11 @@ export class EditDpmsComponent implements OnInit {
     });
   }
 
+  dismissConfirmation() {
+    this.confirmModalOpen.set(false);
+    this.confirmModalCallback.set(() => {});
+  }
+
   confirmReset() {
     this.confirmModalOpen.set(true);
     this.confirmModalMessage.set(

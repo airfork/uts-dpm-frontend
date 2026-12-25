@@ -71,7 +71,11 @@
         <div
           class="bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-md overflow-hidden"
         >
-          <app-user-form layout="edit" [userInfo]="{ user, id: userId() }"></app-user-form>
+          <app-user-form
+            layout="edit"
+            [userInfo]="{ user, id: userId() }"
+            (profileSaved)="profileSaved($event)"
+          ></app-user-form>
         </div>
       </div>
 
@@ -330,17 +334,25 @@
         [class.tab-content-hidden]="activeTabName() !== 'detail-actions'"
       >
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div class="user-action-card border-l-primary-500" (click)="resetClick()">
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-10 h-10 rounded-lg bg-primary-500/10 flex items-center justify-center">
-                <i class="pi pi-lock text-primary-500"></i>
-              </div>
-              <h3 class="text-lg font-semibold text-base-content">Reset Password</h3>
-            </div>
-            <p class="text-sm text-base-content/60">
-              Send a password reset link to the user's email.
-            </p>
-          </div>
+          <button
+            type="button"
+            class="user-action-card border-l-primary-500 text-left aria-disabled:opacity-60"
+            [attr.aria-label]="accessLabel()"
+            [attr.aria-disabled]="accessBusy()"
+            aria-haspopup="dialog"
+            aria-describedby="access-address"
+            (click)="reviewAccess()"
+          >
+            <span class="flex items-center gap-3 mb-3">
+              <span class="w-10 h-10 rounded-lg bg-primary-500/10 flex items-center justify-center">
+                <i aria-hidden="true" class="pi pi-lock text-primary-500"></i>
+              </span>
+              <span class="text-lg font-semibold text-base-content">{{ accessLabel() }}</span>
+            </span>
+            <span id="access-address" class="text-sm text-base-content [overflow-wrap:anywhere]">
+              {{ user.email }}
+            </span>
+          </button>
 
           <div class="user-action-card border-l-success-500" (click)="sendEmailClick()">
             <div class="flex items-center gap-3 mb-3">
@@ -366,6 +378,18 @@
             </div>
           }
         </div>
+        <p role="status" class="mt-4 text-base-content">
+          {{
+            loadingProfile()
+              ? 'Checking account…'
+              : sendingAccess()
+                ? 'Queueing email…'
+                : accessStatus()
+          }}
+        </p>
+        @if (accessError()) {
+          <p role="alert" class="mt-2 text-error-700 dark:text-error-300">{{ accessError() }}</p>
+        }
       </div>
     </div>
   </div>
@@ -417,6 +441,9 @@
 <app-confirm-box
   [message]="modalMessage()"
   [outputKey]="outputKey()"
-  [(isOpen)]="confirmModalOpen"
+  [title]="outputKey() === 'access' ? accessLabel() + '?' : 'Are you sure?'"
+  [confirmText]="outputKey() === 'access' ? 'Queue email' : 'Confirm'"
+  [isOpen]="confirmModalOpen()"
+  (isOpenChange)="closeConfirmation()"
   (confirmed)="handleConfirmEvent($event)"
 ></app-confirm-box>

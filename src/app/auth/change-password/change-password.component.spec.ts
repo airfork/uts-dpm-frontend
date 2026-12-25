@@ -89,7 +89,7 @@ describe('ChangePasswordComponent', () => {
       tick();
 
       expect(notificationServiceSpy.showWarning).toHaveBeenCalledWith(
-        'Cannot change password currently'
+        'Your password doesn’t need to change.'
       );
     }));
   });
@@ -158,16 +158,25 @@ describe('ChangePasswordComponent', () => {
       expect(component.changePasswordFormGroup.get('currentPassword')?.value).toBeNull();
     });
 
-    it('should navigate to the authorized destination on success', () => {
+    it('requires a new sign-in after changing legacy credentials', () => {
       component.onSubmit();
-      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dpm?tab=new');
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/login', {
+        replaceUrl: true,
+        info: 'password-saved',
+      });
+      expect(authServiceSpy.destination).not.toHaveBeenCalled();
     });
 
-    it('should show success notification on success', fakeAsync(() => {
+    it('limits new passwords to 72 UTF-8 bytes', () => {
+      const password = 'é'.repeat(37);
+      component.changePasswordFormGroup.patchValue({
+        newPassword: password,
+        confirmPassword: password,
+      });
       component.onSubmit();
-      tick();
-      expect(notificationServiceSpy.showSuccess).toHaveBeenCalledWith('Password has been changed');
-    }));
+      expect(authServiceSpy.changePassword).not.toHaveBeenCalled();
+      expect(component.getNewPasswordValidationMessages()).toContain('Shorten your password.');
+    });
 
     it('should show error for incorrect current password (422)', () => {
       const error = new HttpErrorResponse({
@@ -209,7 +218,7 @@ describe('ChangePasswordComponent', () => {
       component.onSubmit();
 
       expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-        'Please check the new and confirm password fields again',
+        'Check your new password and enter it again to confirm.',
         'Error'
       );
       expect(component.waitingForResponse()).toBe(false);
@@ -225,7 +234,7 @@ describe('ChangePasswordComponent', () => {
       component.onSubmit();
 
       expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-        'Something went wrong. please try again',
+        'We couldn’t confirm the password change. Try signing in with your new password.',
         'Error'
       );
       expect(console.error).not.toHaveBeenCalled();

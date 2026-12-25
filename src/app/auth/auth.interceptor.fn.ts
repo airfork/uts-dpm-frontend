@@ -12,6 +12,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     req.url === api + 'auth/session'
   )
     return next(req);
+  if (
+    req.method === 'POST' &&
+    ['request', 'check', 'save'].some(
+      (action) => req.urlWithParams === api + 'auth/access/' + action
+    )
+  ) {
+    return next(req.clone({ headers: req.headers.delete('Authorization') }));
+  }
   const auth = inject(AuthService);
   if (
     !auth.isAuthenticated() ||

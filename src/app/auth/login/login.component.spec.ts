@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoginComponent } from './login.component';
@@ -27,9 +27,6 @@ describe('LoginComponent', () => {
       'showInfo',
     ]);
 
-    routerSpy = jasmine.createSpyObj('Router', ['navigateByUrl']);
-    routerSpy.navigateByUrl.and.returnValue(Promise.resolve(true));
-
     await TestBed.configureTestingModule({
       imports: [LoginComponent],
       providers: [
@@ -37,10 +34,12 @@ describe('LoginComponent', () => {
         provideHttpClientTesting(),
         { provide: AuthService, useValue: authServiceSpy },
         { provide: NotificationService, useValue: notificationServiceSpy },
-        { provide: Router, useValue: routerSpy },
+        provideRouter([]),
       ],
     }).compileComponents();
 
+    routerSpy = TestBed.inject(Router) as jasmine.SpyObj<Router>;
+    spyOn(routerSpy, 'navigateByUrl').and.resolveTo(true);
     fixture = TestBed.createComponent(LoginComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -51,6 +50,14 @@ describe('LoginComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('links to the recovery form and supports password managers', () => {
+    expect(fixture.nativeElement.querySelector('a[href="/forgot"]')?.textContent).toContain(
+      'Forgot your password?'
+    );
+    expect(fixture.nativeElement.querySelector('#password').autocomplete).toBe('current-password');
+    expect(fixture.nativeElement.querySelector('#username').autocomplete).toBe('username');
   });
 
   describe('initialization', () => {
@@ -149,7 +156,7 @@ describe('LoginComponent', () => {
       component.onSubmit();
 
       expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-        'Something went wrong, please try again',
+        'We couldn’t sign you in. Please try again.',
         'Error'
       );
       expect(component.loading()).toBe(false);

@@ -1,11 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import { catchError, Observable, throwError } from 'rxjs';
+import { catchError, map, Observable, throwError } from 'rxjs';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { NotificationService } from './notification.service';
 import UsernameDto from '../models/username-dto';
 import { Router } from '@angular/router';
-import GetUserDetailDto from '../models/get-user-detail-dto';
+import GetUserDetailDto, { AccessTarget } from '../models/get-user-detail-dto';
 import UserDetailDto from '../models/user-detail-dto';
 import CreateUserDto from '../models/create-user-dto';
 import { ErrorService } from './error.service';
@@ -77,9 +77,11 @@ export class UserService {
     return filteredManagers;
   }
 
-  updateUser(dto: UserDetailDto, id: string): Observable<void> {
+  updateUser(dto: Partial<UserDetailDto>, id: string): Observable<void> {
     return this.http.patch<void>(`${BASE_URL}/${id}`, dto).pipe(
       catchError((error: HttpErrorResponse) => {
+        // The edit form provides persistent recovery guidance for a stale address.
+        if (error.status === 409) return throwError(() => error);
         return this.errorService.errorResponse(
           error,
           'Something went wrong trying to update the user'
@@ -154,14 +156,13 @@ export class UserService {
     );
   }
 
-  resetPassword(id: string): Observable<void> {
-    return this.http.get<void>(`${BASE_URL}/${id}/reset`).pipe(
-      catchError((error: HttpErrorResponse) => {
-        return this.errorService.errorResponse(
-          error,
-          "Something went wrong trying to reset the user' password. ID: " + id
-        );
-      })
-    );
+  queueAccessEmail({ id, email, kind }: AccessTarget): Observable<void> {
+    return this.http
+      .post<void>(`${BASE_URL}/${id}/access`, { email, kind }, { observe: 'response' })
+      .pipe(
+        map(({ status }) => {
+          if (status !== 202) throw new Error('Unexpected access request status');
+        })
+      );
   }
 }

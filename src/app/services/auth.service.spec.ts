@@ -8,6 +8,7 @@ import { environment } from '../../environments/environment';
 
 describe('AuthService and authenticated requests', () => {
   let auth: AuthService;
+  let listeners: jasmine.Spy;
   let http: HttpTestingController;
   let client: HttpClient;
   let router: jasmine.SpyObj<Router>;
@@ -34,6 +35,7 @@ describe('AuthService and authenticated requests', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     completed = undefined;
     router = jasmine.createSpyObj('Router', ['navigateByUrl'], {
       url: '/dpm?tab=new',
@@ -48,11 +50,13 @@ describe('AuthService and authenticated requests', () => {
     });
     client = TestBed.inject(HttpClient);
     http = TestBed.inject(HttpTestingController);
+    listeners = spyOn(window, 'addEventListener').and.callThrough();
     auth = TestBed.inject(AuthService);
   });
   afterEach(() => {
     http.verify();
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   function login(user = account) {
@@ -66,6 +70,135 @@ describe('AuthService and authenticated requests', () => {
     expect(check.request.headers.get('Authorization')).toBe('Bearer ' + jwt);
     check.flush(user);
   }
+
+  it('permits only the three public access POST requests without credentials', () => {
+    for (const path of ['request', 'check', 'save']) {
+      const url = api + '/auth/access/' + path;
+      client
+        .post(url, {}, { headers: { Authorization: 'Bearer unrelated' } })
+        .subscribe({ error: () => fail('public access was blocked') });
+      const req = http.expectOne(url);
+      expect(req.request.headers.has('Authorization')).toBeFalse();
+      req.flush(null);
+      for (const call of [
+        client.get(url),
+        client.post(url + '/other', {}),
+        client.post(url + '?token=x', {}),
+      ]) {
+        call.subscribe({ error: (e) => expect(e.status).toBe(401) });
+      }
+    }
+  });
+
+  it('persists only known destinations through sign-in and removes them after use', () => {
+    for (const url of [
+      '/dpm?tab=edit',
+      '/?record=1',
+      '/?dpm=12',
+      '/users/8?tab=dpms',
+      '/approvals?dpm=22',
+    ]) {
+      auth.remember(url, ['ADMIN']);
+      expect(JSON.stringify(sessionStorage)).toContain(url);
+    }
+    login({ ...account, role: 'ADMIN' });
+    expect(auth.destination()).toBe('/approvals?dpm=22');
+    expect(sessionStorage.length).toBe(0);
+    expect(auth.destination()).toBe('/approvals');
+  });
+
+  it('does not persist arbitrary return parameters, origins, fragments, or user input', () => {
+    for (const url of [
+      '/access#token=abc',
+      '//outside.org',
+      '/users/1?tab=secret',
+      '/approvals?dpm=4&notes=secret',
+      '/?dpm=1#secret',
+      '/login',
+      '/?dpm=0',
+      '/users/12;name=aa',
+    ]) {
+      auth.remember(url, ['ADMIN']);
+      expect(sessionStorage.length).withContext(url).toBe(0);
+    }
+  });
+
+  it('keeps public recovery independent of the current session', () => {
+    login();
+    client.post(api + '/auth/access/check', {}).subscribe({ error: () => {} });
+    const check = http.expectOne(api + '/auth/access/check');
+    expect(check.request.headers.has('Authorization')).toBeFalse();
+    check.flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.isAuthenticated()).toBeTrue();
+  });
+
+  it('consumes a valid same-tab return after reload and still checks the owner', () => {
+    for (const owner of [2, 99]) {
+      sessionStorage.setItem(
+        'uts.return',
+        JSON.stringify({ owner, path: '/approvals?dpm=15', until: Date.now() + 60000 })
+      );
+      login();
+      expect(auth.destination()).toBe(owner === 2 ? '/approvals?dpm=15' : '/approvals');
+      expect(sessionStorage.length).toBe(0);
+      auth.logout();
+    }
+  });
+
+  it('binds an anonymous return after a login reload to the account requiring a password change', () => {
+    sessionStorage.setItem(
+      'uts.return',
+      JSON.stringify({ path: '/?dpm=15', until: Date.now() + 60000 })
+    );
+    login({ ...account, changeRequired: true });
+    expect(auth.destination()).toBe('/passwordChange');
+    expect(JSON.parse(sessionStorage.getItem('uts.return')!).owner).toBe(account.accountId);
+  });
+
+  it('drops stale, corrupted and unrecognized browser return data', () => {
+    login();
+    for (const raw of [
+      '}',
+      JSON.stringify({ path: '/dpm', until: Date.now() - 1 }),
+      JSON.stringify({ path: '//example.org', until: Date.now() + 5000 }),
+      JSON.stringify({ path: '/dpm?next=foo', until: Date.now() + 5000 }),
+    ]) {
+      sessionStorage.setItem('uts.return', raw);
+      expect(auth.destination()).toBe('/approvals');
+      expect(sessionStorage.length).toBe(0);
+    }
+  });
+
+  for (const task of ['entry', 'review'] as const) {
+    it('warns about a signed-in dirty ' + task + ' before following an email link', () => {
+      login();
+      auth.rememberTask(task, account.accountId, { id: 1 }, true);
+      const warn = listeners.calls.allArgs().find(([name]) => name === 'beforeunload')?.[1];
+      const dirty = new Event('beforeunload', { cancelable: true });
+      warn(dirty);
+      expect(dirty.defaultPrevented).toBeTrue();
+      auth.rememberTask(task, account.accountId, { id: 1 }, false);
+      const clean = new Event('beforeunload', { cancelable: true });
+      warn(clean);
+      expect(clean.defaultPrevented).toBeFalse();
+    });
+  }
+
+  it('warns before a full-page navigation would discard unsent work during recovery', () => {
+    login();
+    auth.saveDraft(2, { notes: 'do not lose this' });
+    auth.interrupt(401);
+    const unloaded = new Event('beforeunload', { cancelable: true });
+    // Do not dispatch globally: Karma treats a beforeunload as a browser restart.
+    const warn = listeners.calls.allArgs().find(([name]) => name === 'beforeunload')?.[1];
+    warn(unloaded);
+    expect(unloaded.defaultPrevented).toBeTrue();
+    login();
+    auth.saveDraft(2);
+    const clean = new Event('beforeunload', { cancelable: true });
+    warn(clean);
+    expect(clean.defaultPrevented).toBeFalse();
+  });
 
   it('publishes only verified identity and stores no separate permissions', () => {
     login();
@@ -95,7 +228,11 @@ describe('AuthService and authenticated requests', () => {
       .changePassword({ currentPassword: 'old', newPassword: 'new', confirmPassword: 'new' })
       .subscribe();
     http.expectOne(api + '/auth/changePassword').flush(null);
-    http.expectOne(api + '/auth/session').flush(account);
+    http.expectNone(api + '/auth/session');
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(auth.destination()).toBe('/login');
+    expect(auth.draft).toBeUndefined();
+    login();
     expect(auth.destination()).toBe('/dpm?tab=new');
     expect(auth.draft?.notes).toBe('private');
     tick(61000);

@@ -1,0 +1,72 @@
+<div class="stack">
+  @switch (state()) {
+    @case ('checking') {
+      <h1 role="status">Checking your link…</h1>
+    }
+    @case ('failed') {
+      <h1>We couldn’t check this link</h1>
+      <p role="alert">Check your connection and try again.</p>
+      <button type="button" class="action primary" (click)="check()">Retry</button>
+    }
+    @case ('unavailable') {
+      <h1>Link unavailable</h1>
+      <p role="alert">
+        This link may have expired or already been used. Open the full link from your email or
+        request another one.
+      </p>
+      <a class="action primary" routerLink="/forgot">Request a new link</a>
+    }
+    @default {
+      <h1>{{ state() === 'SETUP' ? 'Set up your account' : 'Reset your password' }}</h1>
+      @if (auth.hasCredential) {
+        <p class="notice">
+          This browser is signed in. Continuing signs you out of UTS DPM in other tabs and discards
+          unsaved work there. Save your work first or open this link in a private window.
+        </p>
+        <button type="button" class="action primary" (click)="auth.logout(true)">
+          Sign out and continue
+        </button>
+      } @else {
+        @if (state() === 'SETUP') {
+          <p>
+            Choose a password to sign in to UTS DPM. Setup is optional. You’ll still receive DPM
+            emails without signing in.
+          </p>
+        } @else {
+          <p>
+            Your current password works until you save a new one. Saving signs you out on all
+            devices.
+          </p>
+        }
+        <form class="stack" [formGroup]="form" (ngSubmit)="save()" (input)="error.set('')">
+          <app-password-field
+            fieldId="newPassword"
+            label="New password"
+            [control]="form.controls.newPassword"
+            [busy]="saving()"
+            [error]="newError()"
+          />
+          <app-password-field
+            fieldId="confirmPassword"
+            label="Confirm new password"
+            [control]="form.controls.confirmPassword"
+            [busy]="saving()"
+            [error]="confirmError()"
+          />
+          @if (error()) {
+            <p class="notice" role="alert">{{ error() }}</p>
+            <a class="action" routerLink="/forgot">Request a new link</a>
+          }
+          <button class="action primary" type="submit" [disabled]="saving()">
+            {{ saving() ? 'Saving password…' : 'Save password' }}
+          </button>
+        </form>
+      }
+    }
+  }
+  @if (!saving()) {
+    <a class="action" routerLink="/login">{{
+      auth.hasCredential ? 'Return to my account' : 'Back to sign in'
+    }}</a>
+  }
+</div>

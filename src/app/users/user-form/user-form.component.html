@@ -10,6 +10,7 @@
         class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
         [ngClass]="getInputBorderClass(email, 'email')"
         formControlName="email"
+        [attr.aria-describedby]="staleAddress() ? 'stale-address' : null"
         autocomplete="off"
         required
       />
@@ -142,6 +143,19 @@
     </div>
     <div class="min-h-5"></div>
   </div>
+
+  @if (layout === 'create') {
+    <p class="text-sm text-base-content">
+      Creating an account queues a welcome email with an optional setup link. The user can still
+      receive DPM emails without setting a password.
+    </p>
+  }
+
+  @if (staleAddress()) {
+    <p id="stale-address" role="alert" class="text-error-700 dark:text-error-300">
+      The saved email changed. Refresh the page and review the current address before trying again.
+    </p>
+  }
 
   <!-- Form Actions -->
   <div class="pt-4 flex gap-4">

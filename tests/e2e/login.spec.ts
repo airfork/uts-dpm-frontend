@@ -88,7 +88,12 @@ test.describe('Login', () => {
     await expect(page.locator('#currentPassword')).toHaveValue('');
     await expect(page).toHaveURL('/passwordChange');
     await page.locator('#currentPassword').fill('testAccount');
+    const original = await sessionHeaders(page);
     await change.click();
+    await expect(page).toHaveURL('/login');
+    const expired = await page.request.get(API_URL + '/auth/session', { headers: original });
+    expect(expired.status()).toBe(401);
+    await signIn(page, 'forced@example.invalid', 'replacementPassword1');
     await expect(page).toHaveURL('/?record=1');
     await expect(page.getByRole('heading', { name: 'My DPMs' })).toBeVisible();
     const current = await page.request.get(API_URL + '/dpms/current', {

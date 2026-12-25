@@ -1,8 +1,11 @@
-import { Component, OnInit, signal, inject, computed } from '@angular/core';
+import { Component, DestroyRef, OnInit, signal, inject, computed, viewChild } from '@angular/core';
 import { Location, NgClass, UpperCasePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import GetUserDetailDto from '../../models/get-user-detail-dto';
-import { first, catchError, of } from 'rxjs';
+import GetUserDetailDto, { AccessTarget } from '../../models/get-user-detail-dto';
+import { first, catchError, of, Subject, takeUntil, finalize, Subscription, NEVER } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
+import { GenerateTitle } from '../../shared/title-helper';
 import { Title } from '@angular/platform-browser';
 import { NotificationService } from '../../services/notification.service';
 import DpmDetailDto from '../../models/dpm-detail-dto';
@@ -12,7 +15,6 @@ import { DetailTab } from '../shared/tab.types';
 import {
   DETAIL_DELETE_MESSAGE,
   DETAIL_EMAIL_MESSAGE,
-  DETAIL_RESET_MESSAGE,
   DetailOutputKey,
 } from '../shared/confirm-box-info';
 import { AuthService } from '../../services/auth.service';
@@ -46,6 +48,12 @@ import { SkeletonComponent } from '../../ui/skeleton';
   ],
 })
 export class UserDetailComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly accountChanged = new Subject<void>();
+  private readonly cancelReview = new Subject<void>();
+  private readonly profileForm = viewChild(UserFormComponent);
+  private readonly accessTarget = signal<AccessTarget | undefined>(undefined);
+  private profileRequest?: Subscription;
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private location = inject(Location);
@@ -84,27 +92,77 @@ export class UserDetailComponent implements OnInit {
   modalMessage = signal('');
   outputKey = signal<DetailOutputKey>('email');
 
+  readonly accessLabel = computed(() =>
+    (this.accessTarget()?.kind ?? this.user()?.accessKind) === 'SETUP'
+      ? 'Resend setup link'
+      : 'Send reset link'
+  );
+  readonly loadingProfile = signal(false);
+  readonly sendingAccess = signal(false);
+  readonly accessBusy = computed(
+    () => this.loadingProfile() || this.sendingAccess() || !!this.profileForm()?.waiting()
+  );
+  readonly accessStatus = signal('');
+  readonly accessError = signal('');
+
   // Expandable row state
   expandedDpmId = signal<number | null>(null);
 
   ngOnInit() {
-    this.route.params.pipe(first()).subscribe((value) => {
-      const { id } = value as { id: string };
-      // Set userId immediately so it's available for tab activation
+    this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ id }) => {
+      this.accountChanged.next();
+      this.closeConfirmation();
       this.userId.set(id);
+      this.user.set(null);
+      this.dpms.set([]);
+      this.totalRecords.set(0);
+      this.loadingDpms.set(false);
+      this.expandedDpmId.set(null);
+      this.accessStatus.set('');
+      this.accessError.set('');
+      this.loadProfile('initial');
+      this.showTab(this.route.snapshot.queryParamMap.get('tab'));
+    });
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.showTab(params.get('tab'));
+    });
+  }
 
-      this.userService
-        .getUser(id)
-        .pipe(first())
-        .subscribe((user) => {
+  profileSaved(id: string) {
+    if (id !== this.userId()) return;
+    this.closeConfirmation();
+    this.accessStatus.set('');
+    this.accessError.set('');
+    this.loadProfile('edited');
+  }
+
+  private loadProfile(reason: 'initial' | 'edited' | 'review' | 'conflict') {
+    const id = this.userId();
+    this.profileRequest?.unsubscribe();
+    this.loadingProfile.set(true);
+    this.profileRequest = this.userService
+      .getUser(id)
+      .pipe(
+        first(),
+        takeUntil(this.accountChanged),
+        takeUntil(reason === 'review' ? this.cancelReview : NEVER),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.loadingProfile.set(false))
+      )
+      .subscribe({
+        next: (user) => {
           this.user.set(user);
           this.setTitle();
-        });
-
-      // Check for tab query param after userId is set
-      const tab = this.route.snapshot.queryParamMap.get('tab') as DetailTab;
-      if (tab) this.activateTab(tab);
-    });
+          if (reason === 'review') this.openAccessConfirmation(id, user);
+          if (reason === 'conflict') {
+            this.accessError.set(
+              'The account changed. Review the updated details before requesting another link.'
+            );
+          }
+        },
+        // The service already reports profile read errors.
+        error: () => this.closeConfirmation(),
+      });
   }
 
   toggleExpand(dpm: DpmDetailDto) {
@@ -152,9 +210,17 @@ export class UserDetailComponent implements OnInit {
     void this.router.navigate(['/approvals'], { queryParams: { dpm: dpm.id } });
   }
 
-  activateTab(tab: DetailTab | string) {
-    this.activeTabName.set(tab);
-    this.saveTabInUrl(tab as DetailTab);
+  activateTab(tab: DetailTab) {
+    this.showTab(tab);
+    this.saveTabInUrl(tab);
+  }
+
+  private showTab(value: string | null) {
+    const tab = value === 'detail-actions' || value === 'dpms' ? value : 'info';
+    if (this.activeTabName() !== tab) {
+      this.closeConfirmation();
+      this.activeTabName.set(tab);
+    }
 
     const tabs = ['info', 'dpms', 'detail-actions'];
     const tabIndex = tabs.indexOf(tab);
@@ -181,6 +247,8 @@ export class UserDetailComponent implements OnInit {
       .getAllForUser(this.userId(), page, size)
       .pipe(
         first(),
+        takeUntil(this.accountChanged),
+        takeUntilDestroyed(this.destroyRef),
         catchError(() => {
           this.loadingDpms.set(false);
           this.notificationService.showError('Failed to load DPMs');
@@ -218,6 +286,7 @@ export class UserDetailComponent implements OnInit {
   }
 
   handleConfirmEvent($event: string) {
+    if (!this.confirmModalOpen() || this.outputKey() !== $event) return;
     switch ($event as DetailOutputKey) {
       case 'delete':
         this.deleteUser();
@@ -225,8 +294,8 @@ export class UserDetailComponent implements OnInit {
       case 'email':
         this.sendPointsBalanceEmail();
         break;
-      case 'reset':
-        this.resetPassword();
+      case 'access':
+        this.queueAccessEmail();
         break;
       default:
         console.warn('Unknown user detail output key: ' + $event);
@@ -234,6 +303,7 @@ export class UserDetailComponent implements OnInit {
   }
 
   deleteUserClick() {
+    this.cancelReview.next();
     // shouldn't happen, but just in case
     if (this.viewingSelf()) {
       this.notificationService.showWarning("You can't delete yourself -_-");
@@ -245,24 +315,48 @@ export class UserDetailComponent implements OnInit {
   }
 
   sendEmailClick() {
+    this.cancelReview.next();
     this.modalMessage.set(DETAIL_EMAIL_MESSAGE);
     this.outputKey.set('email');
     this.confirmModalOpen.set(true);
   }
 
-  resetClick() {
-    this.modalMessage.set(DETAIL_RESET_MESSAGE);
-    this.outputKey.set('reset');
+  closeConfirmation() {
+    this.cancelReview.next();
+    this.confirmModalOpen.set(false);
+    this.accessTarget.set(undefined);
+    this.modalMessage.set('');
+  }
+
+  reviewAccess() {
+    if (this.accessBusy() || this.confirmModalOpen() || this.activeTabName() !== 'detail-actions')
+      return;
+    this.accessStatus.set('');
+    this.accessError.set('');
+    this.loadProfile('review');
+  }
+
+  private openAccessConfirmation(id: string, user: GetUserDetailDto) {
+    if (this.activeTabName() !== 'detail-actions' || this.confirmModalOpen()) return;
+    const { email, accessKind: kind } = user;
+    if (!email?.trim() || (kind !== 'SETUP' && kind !== 'RESET')) {
+      this.accessError.set(
+        'Account access details are unavailable. Review the profile and try again.'
+      );
+      return;
+    }
+    this.accessTarget.set({ id, email, kind });
+    const explanation =
+      kind === 'SETUP'
+        ? 'The optional setup link expires in seven days.'
+        : 'The reset link expires in one hour. The current password works until a new one is saved.';
+    this.modalMessage.set(`Email ${user.firstname} ${user.lastname} at ${email}? ${explanation}`);
+    this.outputKey.set('access');
     this.confirmModalOpen.set(true);
   }
 
   viewingSelf(): boolean {
-    const user = this.user();
-    if (!user) return false;
-
-    return (
-      this.authService.userData.username.toLowerCase().trim() === user.email.toLowerCase().trim()
-    );
+    return this.authService.userData.accountId === Number(this.userId());
   }
 
   goBack(): void {
@@ -273,7 +367,7 @@ export class UserDetailComponent implements OnInit {
     const user = this.user();
     if (!user) return;
     this.titleService.setTitle(
-      `${this.titleService.getTitle()} (${user.firstname} ${user.lastname})`
+      `${GenerateTitle('User Details')} (${user.firstname} ${user.lastname})`
     );
   }
 
@@ -307,10 +401,35 @@ export class UserDetailComponent implements OnInit {
       .subscribe(() => this.notificationService.showSuccess('Email sent'));
   }
 
-  private resetPassword() {
+  private queueAccessEmail() {
+    const target = this.accessTarget();
+    if (!target || target.id !== this.userId() || this.accessBusy()) return;
+    this.accessTarget.set(undefined);
+    this.sendingAccess.set(true);
     this.userService
-      .resetPassword(this.userId())
-      .pipe(first())
-      .subscribe(() => this.notificationService.showSuccess("User's password has been reset"));
+      .queueAccessEmail(target)
+      .pipe(
+        first(),
+        takeUntil(this.accountChanged),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.sendingAccess.set(false))
+      )
+      .subscribe({
+        next: () =>
+          this.accessStatus.set(
+            target.kind === 'SETUP' ? 'Setup email queued.' : 'Reset email queued.'
+          ),
+        error: (error: HttpErrorResponse) => {
+          if (error.status === 409) {
+            this.loadProfile('conflict');
+          } else if (error.status === 429) {
+            this.accessError.set('Too many requests. Try again later.');
+          } else {
+            this.accessError.set(
+              'We could not confirm whether the email was queued. Check before trying again.'
+            );
+          }
+        },
+      });
   }
 }

@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
+  DestroyRef,
+  output,
   Component,
   Input,
   OnChanges,
@@ -22,7 +24,8 @@ import UserDetailDto from '../../models/user-detail-dto';
 import { UserService } from '../../services/user.service';
 import { AuthService } from '../../services/auth.service';
 import Required from '../../shared/required-decorator';
-import { first } from 'rxjs';
+import { first, finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NotificationService } from '../../services/notification.service';
 import CreateUserDto from '../../models/create-user-dto';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -38,6 +41,8 @@ const POINTS_VALIDATORS = [Validators.required, Validators.pattern(/-?\d+/)];
   imports: [NgClass, FormsModule, ReactiveFormsModule, ButtonComponent],
 })
 export class UserFormComponent implements OnInit, OnChanges {
+  private readonly destroyRef = inject(DestroyRef);
+  readonly profileSaved = output<string>();
   private userService = inject(UserService);
   private authService = inject(AuthService);
   private notificationService = inject(NotificationService);
@@ -49,6 +54,7 @@ export class UserFormComponent implements OnInit, OnChanges {
   user = signal<GetUserDetailDto | null>(null);
   userId = signal<string | null>(null);
   waiting = signal(false);
+  readonly staleAddress = signal(false);
   roles = signal<string[]>([]);
 
   // Store original values for change detection
@@ -65,6 +71,12 @@ export class UserFormComponent implements OnInit, OnChanges {
   });
 
   ngOnChanges(changes: SimpleChanges) {
+    const info = changes['userInfo'];
+    // An in-progress draft belongs to its original email and revision, even when
+    // an access-link review refreshes the account in the parent component.
+    if (info && !info.firstChange && this.layout === 'edit' && this.userInfo) {
+      if (this.userId() !== this.userInfo.id || !this.hasFormChanged()) this.initEditLayout();
+    }
     if (changes['managers'] && this.layout === 'create') {
       this.managers = changes['managers'].currentValue;
       this.setCreateFormData();
@@ -80,6 +92,7 @@ export class UserFormComponent implements OnInit, OnChanges {
   }
 
   onSubmit() {
+    if (this.waiting()) return;
     if (this.layout == 'edit') {
       this.editUser();
     } else {
@@ -89,7 +102,7 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   isButtonDisabled(): boolean {
     if (this.layout === 'edit') {
-      return !this.userFormGroup.valid || !this.hasFormChanged();
+      return this.staleAddress() || !this.userFormGroup.valid || !this.hasFormChanged();
     }
 
     return !this.userFormGroup.valid;
@@ -102,17 +115,17 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   hasFormChanged(): boolean {
     if (!this.originalValues) return false;
-    // Use getRawValue() to include disabled form controls (like role when viewing own profile)
-    const currentValues = this.userFormGroup.getRawValue();
-    return Object.keys(this.originalValues).some(
-      (key) => this.originalValues![key] !== currentValues[key as keyof typeof currentValues]
-    );
+    return Object.keys(this.originalValues).some((key) => this.hasFieldChanged(key));
   }
 
-  hasFieldChanged(controlName: string): boolean {
-    if (!this.originalValues || this.layout !== 'edit') return false;
+  hasFieldChanged(controlName: string, baseline = this.originalValues): boolean {
+    if (!baseline || this.layout !== 'edit') return false;
     const currentValue = this.userFormGroup.get(controlName)?.value;
-    return this.originalValues[controlName] !== currentValue;
+    // The text input returns a string even when the original balance was numeric.
+    if (controlName === 'points' && /^-?\d+$/.test(currentValue)) {
+      return Number(baseline[controlName]) !== Number(currentValue);
+    }
+    return baseline[controlName] !== currentValue;
   }
 
   resetForm(): void {
@@ -236,17 +249,13 @@ export class UserFormComponent implements OnInit, OnChanges {
     this.points?.removeValidators(POINTS_VALIDATORS);
   }
 
-  private formGroupToUserDetailDto(): UserDetailDto {
-    const values = this.userFormGroup.value;
-    return {
-      email: values.email!,
-      firstname: values.firstname!,
-      lastname: values.lastname!,
-      points: values.points!,
-      manager: values.manager!,
-      role: values.role!,
-      fullTime: values.fullTime!,
-    };
+  private changedProfileFields(baseline = this.originalValues): Partial<UserDetailDto> {
+    // PATCH only edited fields. Another administrator may have changed the saved address.
+    return Object.fromEntries(
+      Object.entries(this.userFormGroup.value).filter(([name]) =>
+        this.hasFieldChanged(name, baseline)
+      )
+    );
   }
 
   private formGroupToCreateUserDto(): CreateUserDto {
@@ -273,16 +282,17 @@ export class UserFormComponent implements OnInit, OnChanges {
       return;
     }
 
+    this.staleAddress.set(false);
     const user = this.userInfo.user;
     this.user.set(user);
     this.userId.set(this.userInfo.id);
     this.roles.set(this.userService.orderRoles(user.role));
     this.managers = this.userService.orderManagers(user.manager, user.managers);
 
-    if (
-      this.authService.userData.username.toLowerCase().trim() === user.email.toLowerCase().trim()
-    ) {
+    if (this.authService.userData.accountId === Number(this.userInfo.id)) {
       this.userFormGroup.get('role')!.disable();
+    } else {
+      this.userFormGroup.get('role')!.enable();
     }
 
     this.setEditFormData();
@@ -291,42 +301,45 @@ export class UserFormComponent implements OnInit, OnChanges {
   private editUser() {
     const userId = this.userId();
     const user = this.user();
-    if (!userId || !user) return;
+    if (!userId || !user || this.isButtonDisabled()) return;
+    const submitted = this.userFormGroup.getRawValue();
+    const patch = this.changedProfileFields();
+    if (patch.email !== undefined) patch.addressRevision = user.addressRevision;
     this.waiting.set(true);
 
     this.userService
-      .updateUser(this.formGroupToUserDetailDto(), userId)
-      .pipe(first())
+      .updateUser(patch, userId)
+      .pipe(first(), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.waiting.set(false);
+          if (this.userId() !== userId) return;
           this.notificationService.showSuccess('User updated');
 
-          const newValues = { ...this.userFormGroup.value };
-          if (!user.fullTime && newValues.fullTime!) {
-            newValues.points = 0;
-          }
-          // role is not set if the formControl is disabled
-          // role formControl is disabled if user is viewing themselves
-          if (!newValues.role) {
-            newValues.role = this.roles()[0];
-          }
-
-          this.userFormGroup.reset({ ...newValues });
-          this.userFormGroup.markAsPristine();
-          // Update original values so the form knows the new baseline
-          this.originalValues = { ...newValues };
+          // Capture only later edits before applying server-side conversion effects.
+          const editedDuringSave = this.changedProfileFields(submitted);
+          if (!user.fullTime && submitted.fullTime) submitted.points = 0;
+          this.originalValues = submitted;
+          this.userFormGroup.reset(submitted);
+          this.userFormGroup.patchValue(editedDuringSave);
+          this.profileSaved.emit(userId);
         },
-        error: () => {
+        error: (error: HttpErrorResponse) => {
           this.waiting.set(false);
+          if (this.userId() === userId && error.status === 409) this.staleAddress.set(true);
         },
       });
   }
 
   private createUser() {
+    this.waiting.set(true);
     this.userService
       .createUser(this.formGroupToCreateUserDto())
-      .pipe(first())
+      .pipe(
+        first(),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.waiting.set(false))
+      )
       .subscribe({
         next: () => {
           this.notificationService.showSuccess('User created');

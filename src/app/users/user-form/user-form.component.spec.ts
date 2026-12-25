@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { UserFormComponent } from './user-form.component';
 import { UserService } from '../../services/user.service';
@@ -17,6 +17,8 @@ describe('UserFormComponent', () => {
   let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
 
   const mockUserDetail: GetUserDetailDto = {
+    addressRevision: 0,
+    accessKind: 'RESET',
     email: 'john@example.com',
     firstname: 'John',
     lastname: 'Doe',
@@ -48,7 +50,7 @@ describe('UserFormComponent', () => {
     userServiceSpy.createUser.and.returnValue(of(void 0));
 
     authServiceSpy = jasmine.createSpyObj('AuthService', [], {
-      userData: { username: 'admin@example.com', token: '', role: '', exp: 0 },
+      userData: { accountId: 77, username: 'admin@example.com', token: '', role: '', exp: 0 },
     });
 
     notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
@@ -84,6 +86,10 @@ describe('UserFormComponent', () => {
 
     it('should create', () => {
       expect(component).toBeTruthy();
+    });
+
+    it('explains the optional setup invitation', () => {
+      expect(fixture.nativeElement.textContent).toContain('optional setup link');
     });
 
     it('should initialize roles on create layout', () => {
@@ -134,6 +140,17 @@ describe('UserFormComponent', () => {
           role: 'Driver',
           fullTime: true,
         });
+      });
+
+      it('queues one invitation even when create is activated twice', () => {
+        const pending = new Subject<void>();
+        userServiceSpy.createUser.and.returnValue(pending);
+        component.onSubmit();
+        component.onSubmit();
+        expect(component.waiting()).toBeTrue();
+        expect(userServiceSpy.createUser).toHaveBeenCalledTimes(1);
+        pending.next();
+        expect(component.waiting()).toBeFalse();
       });
 
       it('should call createUser with correct DTO', () => {
@@ -305,17 +322,56 @@ describe('UserFormComponent', () => {
         expect(userServiceSpy.updateUser).toHaveBeenCalled();
       });
 
-      it('should call updateUser with correct data', () => {
+      it('patches only changed fields so a name edit cannot overwrite a concurrent email or points change', () => {
+        component.userFormGroup.patchValue({ email: 'edited@example.com' });
+        component.userFormGroup.patchValue({ email: mockUserDetail.email });
+        component.onSubmit();
+
+        expect(userServiceSpy.updateUser).toHaveBeenCalledWith({ firstname: 'Updated' }, '1');
+      });
+
+      it('includes intentional email changes, zero points and false values', () => {
+        component.userFormGroup.patchValue({
+          email: 'new@example.com',
+          fullTime: false,
+          points: 0,
+        });
         component.onSubmit();
 
         expect(userServiceSpy.updateUser).toHaveBeenCalledWith(
-          jasmine.objectContaining({
-            email: 'john@example.com',
+          {
             firstname: 'Updated',
-            lastname: 'Doe',
-          }),
+            email: 'new@example.com',
+            addressRevision: 0,
+            fullTime: false,
+            points: 0,
+          },
           '1'
         );
+      });
+
+      it('does not patch a point value retyped as text without changing its value', () => {
+        const points = fixture.nativeElement.querySelector('#points');
+        points.value = '50';
+        points.dispatchEvent(new Event('input'));
+        component.onSubmit();
+        expect(userServiceSpy.updateUser).toHaveBeenCalledWith({ firstname: 'Updated' }, '1');
+      });
+
+      it('retains the draft and shows no success when the server rejects an email', () => {
+        const saved = jasmine.createSpy('saved');
+        component.profileSaved.subscribe(saved);
+        userServiceSpy.updateUser.and.returnValue(
+          throwError(() => new HttpErrorResponse({ status: 422 }))
+        );
+        component.userFormGroup.patchValue({ email: 'taken@example.com' });
+        component.onSubmit();
+
+        expect(component.email?.value).toBe('taken@example.com');
+        expect(component.hasFormChanged()).toBeTrue();
+        expect(component.waiting()).toBeFalse();
+        expect(notificationServiceSpy.showSuccess).not.toHaveBeenCalled();
+        expect(saved).not.toHaveBeenCalled();
       });
 
       it('should show success notification', () => {
@@ -368,11 +424,11 @@ describe('UserFormComponent', () => {
 
     describe('role control for self-editing', () => {
       it('should disable role control when editing own profile', () => {
-        const selfUser = { ...mockUserDetail, email: 'admin@example.com' };
+        const selfUser = { ...mockUserDetail, email: 'new-admin@example.com' };
         const selfFixture = TestBed.createComponent(UserFormComponent);
         const selfComponent = selfFixture.componentInstance;
         selfComponent.layout = 'edit';
-        selfComponent.userInfo = { user: selfUser, id: '1' };
+        selfComponent.userInfo = { user: selfUser, id: '77' };
         selfFixture.detectChanges();
 
         expect(selfComponent.userFormGroup.get('role')?.disabled).toBe(true);

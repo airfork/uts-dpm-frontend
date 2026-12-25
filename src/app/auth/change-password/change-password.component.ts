@@ -14,13 +14,16 @@ import { PasswordsEqualValidator } from '../directives/passwords-equal.directive
 import { PasswordsNotEqualValidator } from '../directives/passwords-not-equal.directive';
 import ChangePasswordDto from '../../models/change-password-dto';
 import { HttpErrorResponse } from '@angular/common/http';
-import { LoadingComponent } from '../../shared/loading/loading.component';
-import { NgClass } from '@angular/common';
+import {
+  PasswordFieldComponent,
+  passwordLength,
+  tooLongMessage,
+} from '../password-field.component';
 
 @Component({
   selector: 'app-change-password',
   templateUrl: './change-password.component.html',
-  imports: [ReactiveFormsModule, LoadingComponent, NgClass],
+  imports: [ReactiveFormsModule, PasswordFieldComponent],
 })
 export class ChangePasswordComponent implements OnInit {
   private authService = inject(AuthService);
@@ -32,7 +35,7 @@ export class ChangePasswordComponent implements OnInit {
   changePasswordFormGroup = new FormGroup(
     {
       currentPassword: new FormControl('', [Validators.required]),
-      newPassword: new FormControl('', [Validators.required, Validators.minLength(8)]),
+      newPassword: new FormControl('', [Validators.required, passwordLength]),
       confirmPassword: new FormControl('', [Validators.required]),
     },
     { validators: [PasswordsEqualValidator, PasswordsNotEqualValidator] }
@@ -46,14 +49,29 @@ export class ChangePasswordComponent implements OnInit {
         this.isLoading.set(false);
         if (!required) {
           this.router.navigateByUrl(this.authService.destination()).then(() => {
-            this.notificationService.showWarning('Cannot change password currently');
+            this.notificationService.showWarning('Your password doesn’t need to change.');
           });
         }
       });
   }
 
+  leave() {
+    if (!this.waitingForResponse() && this.authService.logout())
+      void this.router.navigateByUrl('/login');
+  }
+
   onSubmit() {
     if (this.waitingForResponse()) return;
+    this.changePasswordFormGroup.markAllAsTouched();
+    if (this.changePasswordFormGroup.invalid) {
+      const field = this.getCurrentPasswordValidationMessages()
+        ? 'currentPassword'
+        : this.getNewPasswordValidationMessages()
+          ? 'newPassword'
+          : 'confirmPassword';
+      document.getElementById(field)?.focus();
+      return;
+    }
     this.waitingForResponse.set(true);
     this.authService
       .changePassword(this.formGroupToDto())
@@ -61,9 +79,7 @@ export class ChangePasswordComponent implements OnInit {
       .subscribe({
         next: () => {
           this.changePasswordFormGroup.reset();
-          this.router
-            .navigateByUrl(this.authService.destination())
-            .then(() => this.notificationService.showSuccess('Password has been changed'));
+          void this.router.navigateByUrl('/login', { replaceUrl: true, info: 'password-saved' });
         },
         error: (error: HttpErrorResponse) => {
           this.waitingForResponse.set(false);
@@ -75,19 +91,20 @@ export class ChangePasswordComponent implements OnInit {
               ...values,
               currentPassword: '',
             });
+            document.getElementById('currentPassword')?.focus();
             this.newPassword?.markAsTouched();
             this.confirmPassword?.markAsTouched();
           } else if (error.status === 422) {
             this.notificationService.showError(
-              'Please check the new and confirm password fields again',
+              'Check your new password and enter it again to confirm.',
               'Error'
             );
-            this.changePasswordFormGroup.reset({
-              currentPassword: values.currentPassword,
-            });
-            this.currentPassword?.markAsTouched();
+            document.getElementById('newPassword')?.focus();
           } else {
-            this.notificationService.showError('Something went wrong. please try again', 'Error');
+            this.notificationService.showError(
+              'We couldn’t confirm the password change. Try signing in with your new password.',
+              'Error'
+            );
           }
         },
       });
@@ -122,8 +139,13 @@ export class ChangePasswordComponent implements OnInit {
       return 'New password is required';
     }
 
+    if (this.newPassword?.hasError('blank')) return 'Use more than spaces for your password.';
     if (this.newPassword?.errors?.['minlength']) {
       return 'New password must be at least 8 characters long';
+    }
+
+    if (this.hasErrors(this.newPassword) && this.newPassword?.hasError('tooLong')) {
+      return tooLongMessage;
     }
 
     if (this.changePasswordFormGroup?.errors?.['passwordsNotEqual']) {

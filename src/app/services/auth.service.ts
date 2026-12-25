@@ -1,9 +1,10 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import jwtDecode from 'jwt-decode';
-import { catchError, map, Observable, of, switchMap, throwError } from 'rxjs';
+import { catchError, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { bindReturn, consumeReturn, isBookmark, storeReturn } from '../auth/return-intent';
 import { access } from '../ui/navbar/navigation';
 import { landingFor, landings, Roles } from '../auth/roles.types';
 import ChangePasswordDto from '../models/change-password-dto';
@@ -70,11 +71,19 @@ export class AuthService {
     const checkTime = () => {
       if (this.userData.token) this.isAuthenticated();
     };
+    const warnOnUnload = (event: BeforeUnloadEvent) => {
+      if (this.unsaved) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    };
+    window.addEventListener('beforeunload', warnOnUnload);
     window.addEventListener('storage', checkStorage);
     window.addEventListener('pageshow', checkTime);
     document.addEventListener('visibilitychange', checkTime);
     inject(DestroyRef).onDestroy(() => {
       window.clearTimeout(this.timer);
+      window.removeEventListener('beforeunload', warnOnUnload);
       window.removeEventListener('storage', checkStorage);
       window.removeEventListener('pageshow', checkTime);
       document.removeEventListener('visibilitychange', checkTime);
@@ -123,10 +132,16 @@ export class AuthService {
   }
 
   remember(url: string, roles: Roles[]) {
-    this.pending = { url, roles };
+    this.pending =
+      isBookmark(url) || /^\/users\/[1-9]\d{0,15}\?tab=dpms#history$/.test(url)
+        ? { url, roles }
+        : undefined;
+    storeReturn(url, this.owner);
   }
 
   entered(url: string, roles: Roles[]) {
+    this.pending = undefined;
+    storeReturn();
     this.active = { url, roles };
   }
 
@@ -136,7 +151,8 @@ export class AuthService {
     if (changeRequired) return '/passwordChange';
     const target = this.pending;
     this.pending = undefined;
-    return target?.url ?? landingFor(role);
+    const restored = consumeReturn(this.userData.accountId);
+    return target?.url ?? restored ?? landingFor(role);
   }
 
   login(username: string, password: string): Observable<{ token: string }> {
@@ -197,8 +213,11 @@ export class AuthService {
             this.owner !== undefined &&
             this.pending &&
             !this.pending.roles.includes(session.role)
-          )
+          ) {
             this.pending = undefined;
+            storeReturn();
+          }
+          if (session.changeRequired) bindReturn(session.accountId);
           if (!access.entry.includes(session.role)) this.savedDraft = undefined;
           for (const task of this.tasks.keys()) {
             if (!access[task].includes(session.role)) this.tasks.delete(task);
@@ -296,15 +315,28 @@ export class AuthService {
     }
   }
 
-  logout(): boolean {
+  get hasCredential() {
+    return localStorage.getItem('token') !== null;
+  }
+
+  get unsaved() {
+    return !!this.savedDraft || [...this.tasks.values()].some((task) => task.dirty);
+  }
+
+  logout(forRecovery = false): boolean {
     if (!this.storageMatches()) return true;
-    const unsaved = this.savedDraft || [...this.tasks.values()].some((task) => task.dirty);
-    if (unsaved && !window.confirm('Sign out and discard your unsaved edits?')) return false;
-    this.reset(true);
+    if (this.unsaved && !window.confirm('Sign out and discard your unsaved edits?')) return false;
+    if (forRecovery) {
+      // Keep only the owner-bound destination when leaving a legacy session.
+      this.tasks.clear();
+      this.savedDraft = undefined;
+    }
+    this.reset(!forRecovery);
     return true;
   }
 
   private forget() {
+    storeReturn();
     this.pending = undefined;
     this.tasks.clear();
     this.savedDraft = undefined;
@@ -332,14 +364,10 @@ export class AuthService {
   }
 
   changePassword(dto: ChangePasswordDto): Observable<void> {
-    return this.http.patch<void>(BASE_URL + '/changePassword', dto).pipe(
-      switchMap(() => this.refresh()),
-      map((user) => {
-        if (!user || user.changeRequired) {
-          void this.router.navigateByUrl('/login');
-          throw new HttpErrorResponse({ status: 401 });
-        }
-      })
-    );
+    // A successful change revokes the credential. Keep in-tab work concealed
+    // until the same account signs in again and its permissions are verified.
+    return this.http
+      .patch<void>(BASE_URL + '/changePassword', dto)
+      .pipe(tap(() => this.reset(false)));
   }
 }

@@ -25,6 +25,8 @@ describe('UserService', () => {
 
   const mockUserDetail = {
     id: '1',
+    addressRevision: 0,
+    accessKind: 'RESET' as const,
     email: 'john@example.com',
     firstname: 'John',
     lastname: 'Doe',
@@ -228,6 +230,7 @@ describe('UserService', () => {
       const userId = '1';
       const dto = {
         email: 'john@example.com',
+        addressRevision: 0,
         firstname: 'John',
         lastname: 'Updated',
         points: 60,
@@ -384,27 +387,23 @@ describe('UserService', () => {
     });
   });
 
-  describe('resetPassword', () => {
-    it('should send GET request to reset user password', () => {
-      const userId = '123';
-
-      service.resetPassword(userId).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}/reset`);
-      expect(req.request.method).toBe('GET');
-      req.flush(null);
+  describe('queueAccessEmail', () => {
+    it('posts only the confirmed address and link purpose to the selected account', () => {
+      service.queueAccessEmail({ id: '123', email: 'jo@example.org', kind: 'SETUP' }).subscribe();
+      const req = httpMock.expectOne({ method: 'POST', url: BASE_URL + '/123/access' });
+      expect(req.request.body).toEqual({ email: 'jo@example.org', kind: 'SETUP' });
+      req.flush(null, { status: 202, statusText: 'Accepted' });
     });
 
-    it('should call error service on failure', () => {
-      service.resetPassword('123').subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain("reset the user' password");
-        },
+    it('preserves status for inline recovery without triggering a second notification', () => {
+      service.queueAccessEmail({ id: '123', email: 'jo@example.org', kind: 'RESET' }).subscribe({
+        next: () => fail('Expected conflict'),
+        error: (error) => expect(error.status).toBe(409),
       });
-
-      const req = httpMock.expectOne(`${BASE_URL}/123/reset`);
-      req.flush({ message: 'User not found' }, { status: 404, statusText: 'Not Found' });
+      httpMock
+        .expectOne(BASE_URL + '/123/access')
+        .flush(null, { status: 409, statusText: 'Conflict' });
+      expect(errorServiceSpy.errorResponse).not.toHaveBeenCalled();
     });
   });
 });

@@ -6,7 +6,9 @@ import { promisify } from 'node:util';
 export { expect };
 export const API_URL = 'http://localhost:8080/api';
 
-async function socket(command: 'ready' | 'reset' | 'restart' | 'drain' | 'mail' | 'facts') {
+async function socket(
+  command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'drain' | 'mail' | 'facts'
+) {
   const dir = process.env['DPM_PAIR'];
   if (!dir) throw new Error('Start the isolated backend and set DPM_PAIR to its worktree.');
   const { stdout } = await promisify(execFile)(resolve(dir, 'paired.sh'), [command], {
@@ -25,9 +27,9 @@ export async function facts(): Promise<{ events: number; effects: number; accept
   return socket('facts');
 }
 
-export async function control(command: 'ready' | 'reset' | 'restart' | 'drain') {
+export async function control(command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'drain') {
   const state = await socket(command);
-  expect(state).toMatchObject({ schema: 2, fixture: 2 });
+  expect(state).toMatchObject({ schema: 3, fixture: 3 });
   return state;
 }
 

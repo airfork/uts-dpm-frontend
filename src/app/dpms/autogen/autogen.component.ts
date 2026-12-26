@@ -73,7 +73,7 @@ export class AutogenComponent {
   protected readonly removed = signal<string[]>([]);
   protected readonly notice = signal('');
   protected readonly failure = signal('');
-  protected readonly feedUnavailable = signal(false);
+  protected readonly unavailable = signal<'WhenToWork' | 'Directory' | 'Status'>('Status');
   protected readonly lostPermission = computed(() => {
     const input = this.task()?.input;
     return (
@@ -185,7 +185,7 @@ export class AutogenComponent {
     if (this.busy()) return;
     const savedTask = this.task();
     if (savedTask) this.freeze(savedTask);
-    this.feedUnavailable.set(false);
+    this.unavailable.set('Status');
     this.busy.set('Checking for saved submissions…');
     this.failure.set('');
     this.api
@@ -216,16 +216,29 @@ export class AutogenComponent {
     if (this.busy() || this.task()) return;
     this.failure.set('');
     this.busy.set('Checking shifts and matches…');
-    this.feedUnavailable.set(false);
+    this.unavailable.set('Status');
     const roster = needsRoster(previous)
-      ? this.users.getUserNames().pipe(catchError(() => of([])))
+      ? this.users.getUserNames().pipe(catchError(() => of(null)))
       : of([]);
     forkJoin({ batch: this.api.current(), roster })
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: ({ batch, roster }) => {
           this.busy.set('');
-          this.display(batch, previous, roster);
+          // Only a successful directory read can invalidate a manual match.
+          if (
+            roster === null &&
+            batch.state === 'PREVIEW' &&
+            previous?.batch.day === batch.day &&
+            previous.batch.company === batch.company
+          ) {
+            this.unavailable.set('Directory');
+            this.failure.set(
+              'Your matches are still in this tab. Refresh to verify them before submitting.'
+            );
+            return;
+          }
+          this.display(batch, previous, roster ?? undefined);
           if (batch.state !== 'PREVIEW' && this.rejectedDay === batch.day) {
             this.notice.set('Another batch was submitted. Your submission was not applied.');
           }
@@ -245,7 +258,7 @@ export class AutogenComponent {
         },
         error: () => {
           this.busy.set('');
-          this.feedUnavailable.set(true);
+          this.unavailable.set('WhenToWork');
           this.failure.set('Couldn’t check the current shifts. Refresh before submitting.');
         },
       });
@@ -351,7 +364,7 @@ export class AutogenComponent {
         this.busy.set('');
         if (action === 'register' && error.status === 503 && !next.cancelling) {
           this.task.set(undefined);
-          this.feedUnavailable.set(true);
+          this.unavailable.set('WhenToWork');
           this.failure.set('Your batch is still editable. Refresh shifts before submitting.');
           this.remember();
         } else if (action === 'register' && [400, 409, 412].includes(error.status)) {

@@ -96,11 +96,9 @@ export class NewDpmComponent {
           this.receipts.set(current);
           this.remember();
           this.loading.set(false);
-          if (!this.auth.draft && this.receipts().length) {
-            const receipt = current.find((r) => r.status !== 'REJECTED') ?? current[0];
-            if (receipt.status === 'REJECTED') this.editRejected(receipt);
-            else this.selected.set(receipt);
-          }
+          // A rejection may outlive a corrected or cleared draft. Only a direct
+          // response restores editing automatically. Older receipts offer Edit DPM.
+          if (!this.auth.draft) this.selected.set(current.find((r) => r.status !== 'REJECTED'));
         },
         error: () => {
           this.loading.set(false);

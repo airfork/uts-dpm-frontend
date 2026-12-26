@@ -203,6 +203,42 @@ describe('Approval queue', () => {
     expect(content()).toContain('No pending DPMs');
   });
 
+  it('keeps a denial open until outstanding decisions finish refreshing after the queue', () => {
+    render();
+    open(1);
+    click('Deny');
+    click('Refresh');
+    http.expectOne(api + '/queue').flush({ now, rows: serverRows });
+    fixture.detectChanges();
+    expect(button('Confirm denial').disabled).toBeTrue();
+    button('Confirm denial').dispatchEvent(new MouseEvent('click'));
+    fixture.detectChanges();
+    expect(content('dialog')).toContain('Crew 1');
+    http.expectNone((r) => r.url.endsWith('/register'));
+    http.expectOne(api + '/decisions/outstanding').flush([]);
+    fixture.detectChanges();
+    click('Confirm denial');
+    const { receipt, execute } = registered();
+    expect(receipt.action.decision).toBe('DENY');
+    execute.flush({ ...receipt, status: 'APPLIED', balanceAfter: 4, outcome: 'DENIED' });
+    refresh([]);
+  });
+
+  it('explains a competing registration and lets the reviewer cancel an adjusted approval', () => {
+    render();
+    open(1);
+    click('Edit points');
+    input('review-points', '2');
+    click('Approve +2 pts');
+    click('Refresh');
+    refresh(serverRows, [earlier]);
+    expect(button('Confirm approval').disabled).toBeTrue();
+    expect(content('dialog')).toContain('Check status');
+    click('Cancel');
+    expect(content('dialog')).toBeUndefined();
+    expect(content('[data-testid="decision-receipt"]')).toContain('Unconfirmed denial');
+  });
+
   it('requires a fresh review of an adjusted zero after a stale balance', () => {
     render();
     open(1);

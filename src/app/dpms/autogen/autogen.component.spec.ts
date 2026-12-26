@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
 import { UserService } from '../../services/user.service';
@@ -355,6 +355,30 @@ describe('AutoGen daily review', () => {
     click('Match Ray Former');
     click('Confirm Ray Test');
     expect(button('Review submission').disabled).toBeFalse();
+  });
+  it('keeps a manual correction through a directory outage and verifies it before submission', () => {
+    role.role = 'ADMIN';
+    const linked = { ...batch, rows: [{ ...shift, person }] };
+    const correction = {
+      employeeId: 'ray',
+      person: { id: 2, name: 'Alex M', label: 'Account #2' },
+    };
+    task = { review: { batch: linked, choices: [correction], verify: [] }, scroll: 0 };
+    open(linked);
+    const names = spyOn(TestBed.inject(UserService), 'getUserNames');
+    names.and.returnValue(throwError(() => new Error('Directory unavailable')));
+    click('Refresh');
+    http.expectOne(url + '/preview').flush(linked);
+    expect(render()).toContain('Directory unavailable');
+    expect(button('Review submission').disabled).toBeTrue();
+    names.and.callThrough();
+    click('Refresh');
+    http.expectOne(url + '/preview').flush(linked);
+    expect(render()).toContain('Alex M · Account #2');
+    expect(button('Review submission').disabled).toBeFalse();
+    click('Review submission');
+    click('Submit 1 DPM for Dec 25');
+    expect(http.expectOne(requests).request.body.input.choices).toEqual([correction]);
   });
   it('preserves a currently valid admin correction after a refresh and rechecks it on invalidation', () => {
     role.role = 'ADMIN';

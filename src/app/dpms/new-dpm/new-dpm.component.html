@@ -202,11 +202,11 @@
         />
       </div>
       <div>
+        @let notes = draft.form.controls.notes;
+        @let notesInvalid = notes.invalid && (notes.dirty || notes.touched);
         <div class="group between">
           <label for="notes">Notes <small>(optional)</small></label>
-          <small class="numbers" id="count"
-            >{{ draft.form.controls.notes.value?.length ?? 0 }} / 250</small
-          >
+          <small class="numbers" id="count">{{ notes.value?.length ?? 0 }} / 250</small>
         </div>
         <textarea
           class="control"
@@ -214,9 +214,15 @@
           formControlName="notes"
           rows="3"
           maxlength="250"
-          aria-describedby="notesHint count"
+          [attr.aria-invalid]="notesInvalid"
+          [attr.aria-describedby]="notesInvalid ? 'notes-error notesHint count' : 'notesHint count'"
           placeholder="e.g. Missed the turn at the hospital stop."
         ></textarea>
+        @if (notesInvalid) {
+          <p class="error" role="alert" id="notes-error">
+            {{ notes.getError('unsupportedCharacter') || 'Enter 250 characters or fewer.' }}
+          </p>
+        }
         <small id="notesHint">Drivers see these notes after approval. Exports include them.</small>
       </div>
       <div class="group between actions">

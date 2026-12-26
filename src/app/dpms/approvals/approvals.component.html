@@ -357,6 +357,15 @@
               <p>The driver will see this DPM and an email will be queued.</p>
             }
           }
+          @if (decisions.recovery() === 'failed') {
+            <p role="alert">Couldn’t check outstanding decisions. Cancel and retry recovery.</p>
+          } @else if (loading() || decisions.recovery() === 'loading') {
+            <p role="status">Checking for changes…</p>
+          } @else if (decisions.lock(row.id)) {
+            <p role="alert">
+              Another decision is pending for this DPM. Cancel and choose Check status.
+            </p>
+          }
         }
       </div>
       <div modal-footer class="group between">
@@ -364,11 +373,21 @@
           Cancel
         </button>
         @if (confirmation()?.decision === 'DENY') {
-          <button type="button" class="action danger" [disabled]="loading()" (click)="confirm()">
+          <button
+            type="button"
+            class="action danger"
+            [disabled]="!canCommit(confirmation())"
+            (click)="commit(confirmation())"
+          >
             Confirm denial
           </button>
         } @else {
-          <button type="button" class="action primary" [disabled]="loading()" (click)="confirm()">
+          <button
+            type="button"
+            class="action primary"
+            [disabled]="!canCommit(confirmation())"
+            (click)="commit(confirmation())"
+          >
             Confirm approval
           </button>
         }

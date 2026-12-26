@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, Validators } from '@angular/forms';
+import { FormControl, FormGroup, ValidatorFn, Validators } from '@angular/forms';
 import { forkJoin, Subscription } from 'rxjs';
 import { ManualInput, Submission } from '../../models/manual';
 import { DPMGroup } from '../../models/dpm-type';
@@ -46,7 +46,17 @@ function catalog(groups: DPMGroup[]): TypeOption[] {
   return options;
 }
 
-const shortField = [Validators.required, Validators.pattern(/\S/), Validators.maxLength(5)];
+// Match manual registration. Unicode mode treats a valid surrogate pair as one code point.
+const manualText: ValidatorFn = ({ value }) =>
+  value?.includes('\0') || /\p{Surrogate}/u.test(value ?? '')
+    ? { unsupportedCharacter: 'Retype this field to remove an unsupported character.' }
+    : null;
+const shortField = [
+  Validators.required,
+  Validators.pattern(/\S/),
+  Validators.maxLength(5),
+  manualText,
+];
 
 @Injectable()
 export class ManualDraft {
@@ -66,12 +76,12 @@ export class ManualDraft {
   readonly form = new FormGroup({
     recipientId: new FormControl<number | null>(null, Validators.required),
     typeId: new FormControl<number | null>(null, Validators.required),
-    date: new FormControl(this.today(), Validators.required),
+    date: new FormControl(this.today(), [Validators.required, manualText]),
     block: new FormControl('', shortField),
     location: new FormControl('', shortField),
-    startTime: new FormControl('', Validators.required),
-    endTime: new FormControl('', Validators.required),
-    notes: new FormControl('', Validators.maxLength(250)),
+    startTime: new FormControl('', [Validators.required, manualText]),
+    endTime: new FormControl('', [Validators.required, manualText]),
+    notes: new FormControl('', [Validators.maxLength(250), manualText]),
   });
 
   constructor() {

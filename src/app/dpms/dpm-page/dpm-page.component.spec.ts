@@ -407,6 +407,9 @@ describe('Manual entry', () => {
       .expectOne(url + 'outstanding')
       .flush([{ ...receipt, status: 'REJECTED', reason: 'STALE_TYPE' }]);
     fixture.detectChanges();
+    expect(draft).toBeUndefined();
+    press('View submission');
+    press('Edit DPM');
     expect(el('#driver-choice').textContent).toContain('North');
     original.next([drivers[0]]);
     original.complete();

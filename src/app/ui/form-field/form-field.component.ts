@@ -66,6 +66,7 @@ export class FormFieldComponent implements ControlValueAccessor, Validator, OnIn
   errorMessage(): string {
     const errors = this.ngControl?.control?.errors;
     if (!errors || !this.hasError()) return '';
+    if (errors['unsupportedCharacter']) return errors['unsupportedCharacter'];
     if (errors['time']) return 'Enter a time from 0000 to 2359.';
     if (errors['points']) return 'Enter a whole number from −50 to +50.';
     if (errors['required']) return this.label() + ' is required';

@@ -490,16 +490,14 @@ export class ApprovalsComponent {
     else this.commit(selection);
   }
 
-  protected confirm() {
-    const selection = this.confirmation();
-    if (!selection) return;
-    this.confirmation.set(null);
-    this.commit(selection);
+  protected canCommit(selection: Selection | null, row = this.selected()): row is ReviewRow {
+    return !!selection && !!row && !this.disabled(row) && matches(selection.row, row);
   }
 
-  private commit(selection: Selection) {
+  protected commit(selection: Selection | null) {
     const row = this.selected();
-    if (!row || this.disabled(row) || !matches(selection.row, row)) return;
+    if (!selection || !this.canCommit(selection, row)) return;
+    this.confirmation.set(null);
     this.decisions.start(row, inputFor(selection));
     this.remember();
   }

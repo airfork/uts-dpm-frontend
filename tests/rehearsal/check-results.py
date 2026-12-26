@@ -1,4 +1,4 @@
-"""Verify outputs from one complete, isolated Chromium run on paired fixture 8."""
+"""Verify outputs from one complete, isolated Chromium run on paired fixture 9."""
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -87,4 +87,4 @@ service = read("DPMs-all-users-service-2026-11-26_to_2026-12-25.xlsx", "DPMs", "
 assert service == [events[0], events[2], events[3]]
 after_transfer = read("User-balances-my-drivers-2026-12-25_120000-ET.xlsx", "Users", "A2", "A1:E2", 2)
 assert after_transfer == [balances[0], balances[5]]
-print("20 mail renders and 5 workbook downloads match paired fixture 8")
+print("20 mail renders and 5 workbook downloads match paired fixture 9")

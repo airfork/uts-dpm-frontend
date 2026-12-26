@@ -319,8 +319,62 @@ CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
 
 The paired tests passed 19 focused cases and all 71 Chromium cases with retries disabled. The paired launcher was stopped. Scenarios include restoring keyboard focus and search on Back, finding a hidden record after reflow, losing access between pages, retaining a manager assignment after losing admin access, ID-based profile creation, losing both transfer responses, a service restart and a competing reassignment. Inspected local Chromium screenshots of the directory, staff history, profiles, transfer and confirmation at 320 px and larger widths up to 1200 px, including dark history. No physical device or screen reader speech test was run.
 
+## 4C · Balance changes and approval reversals
+
+The [balance plan](2026-12-25-07-balances.md) starts at Angular `8891461` and Spring Boot `0de609a`. Pair Angular `1ee05f7` with Spring Boot `009e25e`. Use schema 5 and fixture 5 together.
+
+### What changed
+
+- Admins use **Users → Info** to adjust the stored balance with a reason or to change employment. Each action shows the person, before, signed change and result before confirmation. Balance history records the actor, time and effect. A profile PATCH cannot change points or employment, even alongside valid edits. Account creation still accepts employment. Draft profile edits survive a balance refresh. Conflicting role or address edits require review.
+- Part-time to full-time resets points to zero, closes pending DPMs across all dates with the actor and time, keeps approvals visible and allows new points to accrue. Returning to part-time preserves the current balance and DPMs. Neither direction nor an ordinary adjustment sends mail.
+- Admins use **Users → DPMs → Reverse approval** for an eligible approved record, including an older or zero-point record. A reversal subtracts the recorded amount from today's balance exactly once. It hides the record from the driver, leaves it in staff history and never returns it to Approvals. The transaction queues a correction with the actual signed adjustment and a link to My DPMs. The mail worker checks the destination again. Managers retain read-only history. Staff history, the legacy list and the existing Excel export now distinguish Closed, Reversed and Denied. Ambiguous historical flags remain neutral.
+- Registration reserves one outstanding review per admin and recipient. The server rechecks current permissions, revisions, amounts and the exact pending set under lock. On a lost response reopen the same profile and check the original request. Registered work needs explicit review again. Done acknowledges a terminal result. On a failed refresh, retry the profile before making another change. A missing request alone cannot establish failure.
+- Independent reviews led to consistent lock ordering across transfers and resets, explicit recovery of another tab's receipt, protection against stale profile fields, and matching export labels. A responsive regression test verifies that the review retains focus through reflow. Existing reset operations take the shared lock to avoid splitting the balance and visibility updates across an employment change.
+
+### Verification
+
+Run with Java 21, Docker and Node 22.14.0. The launcher uses a separate copy of the same backend sources, disposable PostgreSQL and a recording mailbox.
+
+```sh
+# Spring Boot
+./mvnw clean verify
+./mvnw test -Dtest=UserServiceTest,UserControllerTest,AuthServiceTest,AuthControllerTest,UserDpmServiceTest
+jar tf target/uts-dpm-1.3.0.jar
+git diff --cached --check
+git diff --check 0de609a..HEAD
+
+# Angular
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+npm ls --all
+npm audit --omit=dev
+git diff --cached --check
+git diff --check 8891461..HEAD
+
+# Run ./paired.sh start in the separate backend checkout first
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line tests/e2e/administration.spec.ts tests/e2e/login.spec.ts tests/e2e/balances.spec.ts
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+Spring Boot passed 229 tests with no skips, including the 52 repeated in the focused run. JaCoCo passed. The packaged JAR contains the balance controller and correction template and excludes the paired harness. Checks covered populated upgrades, rollback, repeat installation, changed pending sets with unchanged counts, simultaneous admins, replay, cancellation, zero and extreme values, access changes and atomic rollback of a reversal and notification.
+
+Angular passed 899 tests with 86.37% line coverage. Both type checks, lint, formatting, production build, gallery exclusion, design guide, font license, dependency tree and production audit passed. The production audit found zero vulnerabilities. No dependency changes in 4C. The previous 7.19 kB DPM type editor CSS warning and the 4A development dependency follow-up remain.
+
+The 16 focused browser tests passed with retries disabled. All 76 Chromium tests passed in the full run, also with retries disabled. The paired launcher was stopped. The +4 fixture reached zero with one administrative closure, then −2 after reversing the earlier +2. The recording mailbox received one correction. A name edit after a concurrent +2 approval preserved +6 and the stale adjustment did not apply. The suite also covered lost replies at both write boundaries, restart, another tab recovering a conversion during a profile outage and returning to part-time with +67. Inspected local Chromium renders at 320, 768 and 1280 px, including dark mode and correction email previews. No physical device, screen reader speech or live inbox testing.
+
 ## Next dependency
 
-Prepare [4C · Reversal, conversion and adjustments](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Reversal stays admin-only. Keep email address revisions and require current balance, account and event revisions on the affected commands. The current point and full-time edits still need the 4C preview and stale-write protection. Carry deletion, account removal with reports, and bulk command replacements into 4D. Fresh export scope passed. Serializing final workbook release with a concurrent assignment change belongs to milestone 6. Recheck storage during release rehearsal, including retained transfer receipts and their labels.
+Prepare [4D · Removal and bulk jobs](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Finish the other cases in [handoff scenario 2](../../HANDOFF.md#2-a-balance-survives-administrative-changes), including bulk reset followed by approval and deletion with transfers. Include balance receipts, free-text adjustment reasons and transfer snapshots in the deletion review. Preserve historical authorship on surviving records. Check storage during release rehearsal. Final export authorization during reassignment remains part of milestone 6.
 
-**Release boundary.** Use a coordinated schema 4 upgrade and cutover. Before release verify the HTTPS application origin and staffed `APP_EMAIL_SUPPORT` mailbox. No live accounts, live mail, production migration, preview, PR, deployment or merge.
+**Release boundary.** Coordinate the schema 5 upgrade and client cutover. Older forms that send points or employment on PATCH will now fail. Verify the HTTPS application origin and staffed `APP_EMAIL_SUPPORT` mailbox before release. No live accounts, live mail, production migration, preview, PR, deployment or merge.

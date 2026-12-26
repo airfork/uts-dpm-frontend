@@ -373,8 +373,71 @@ Angular passed 899 tests with 86.37% line coverage. Both type checks, lint, form
 
 The 16 focused browser tests passed with retries disabled. All 76 Chromium tests passed in the full run, also with retries disabled. The paired launcher was stopped. The +4 fixture reached zero with one administrative closure, then −2 after reversing the earlier +2. The recording mailbox received one correction. A name edit after a concurrent +2 approval preserved +6 and the stale adjustment did not apply. The suite also covered lost replies at both write boundaries, restart, another tab recovering a conversion during a profile outage and returning to part-time with +67. Inspected local Chromium renders at 320, 768 and 1280 px, including dark mode and correction email previews. No physical device, screen reader speech or live inbox testing.
 
+## 4D · Account removal and point balance jobs
+
+The [admin jobs plan](2026-12-25-08-admin-jobs.md) starts at Angular `939a99d` and Spring Boot `009e25e`. Pair Angular `c7a5c57` with Spring Boot `c682b57`. Use schema 6 and fixture 6 together.
+
+### What changed
+
+- **Administration → Point balances** opens `/users/point-balances`. Users directory filters cannot narrow the audience. Select All users (default), Part-time users or Full-time users. Use **Actions → Email balance** on a profile for an individual. Mail includes enabled accounts with zero points. Amount and Eastern snapshot time come from the same transaction.
+- **Review reset** shows part-time accounts including those already at zero, changed balances, newly hidden approvals across all dates, the recent subset and surviving pending work. Search filters only the read-only impact list. Type `RESET` to apply. The result records the admin and time against the account and each hidden record. No email. Earlier records with unknown reasons remain unlabeled beyond their status.
+- **Actions → Delete account** requires the displayed email and a replacement reviewer when reports will survive. The departing account cannot be the replacement. Self-deletion is blocked. A blank legacy address must be repaired before deletion. Recheck the exact scope, transfer reports, remove recipient history and private data, and detach live creator links in one transaction. The immutable name and ID remain on other people's records. No recovery or rewrite to the acting admin. Legacy direct deletion, reset and email routes were removed.
+- Recover work through **Recent jobs**. A review cannot apply after its membership or revisions change. Registration reserves a scope per admin. Revalidation resolves stale work durably. Done acknowledges the result. The newest 25, unacknowledged jobs and mail jobs with unresolved recipients remain discoverable. Acknowledgment cannot reopen an applied operation. Destructive confirmations do not survive navigation.
+- Each mail recipient has a stable reference. Unattempted work resumes after interruption. The worker commits a claim before contacting the provider, then rechecks account, address and contact. Acceptance does not prove delivery. A lost reply stays unconfirmed. Only an explicit rejection enables a retry of that specific attempt. Held recipients need investigation. A scheduled pass takes one recipient so access and approval notices can run between sends. The paired harness can drain the queue immediately. One slow provider request can still delay the next scheduled task.
+- Independent review changed the lock order for deletions, manual entry and access requests, isolated outstanding work by scope and added tests for restored manager selection, late mail results and blank addresses. There is no external reconciliation service. Check unconfirmed references before initiating another send.
+
+### Verification
+
+Use Java 21, Docker, Node 22.14.0 and the installed Chromium. The paired launcher and focused Maven run used separate disposable copies of the backend. The Kotlin compiler daemon intermittently exited during parallel builds, so verification used in-process compilation.
+
+```sh
+# Spring Boot
+./mvnw -Dkotlin.compiler.daemon=false clean verify
+./mvnw test -Dtest=UserServiceTest,UserControllerTest,AuthServiceTest,AuthControllerTest,UserDpmServiceTest,AccessTest -Dkotlin.compiler.daemon=false
+jar tf target/uts-dpm-1.3.0.jar
+git diff --cached --check
+git diff --check 009e25e..HEAD
+
+# Angular
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+npm ls --all
+npm audit --omit=dev
+git diff --cached --check
+git diff --check 939a99d..HEAD
+
+# In a separate backend checkout
+MAVEN_ARGS='-Dkotlin.compiler.daemon=false' ./paired.sh start
+
+# From Angular
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line tests/e2e/login.spec.ts tests/e2e/administration.spec.ts tests/e2e/admin-jobs.spec.ts tests/e2e/navigation.spec.ts
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+Spring Boot passed 258 tests with zero skips and JaCoCo passed. The focused run passed 54 tests, including the final synchronization adjustment to the access race fixture. Migration checks included a populated version 5 upgrade, rollback and repeat installation. The application JAR contains the controller and mail template and excludes the paired harness.
+
+Angular passed 918 tests with 87.1% line coverage. Type checks, lint, formatting, production build, gallery exclusion, guide, license, dependency tree and production npm audit passed. No dependencies changed. The previous 7.19 kB DPM type editor stylesheet warning and 4A development dependency follow-up remain.
+
+All 28 focused and 80 full Chromium scenarios passed without retries. Local PostgreSQL and the recording mailbox verified these cases.
+
+- Searching for Ray still reset all ten part-time accounts, with two changed balances, eight already at zero and 13 newly hidden approvals. One pending DPM survived. Its −1 approval then changed Ray's balance from zero to −1.
+- Removing a reviewer transferred two accounts, preserved the pending record and kept both submitted DPMs attributed to their original author. HTTP checks also verified recipient data cleanup and XLSX attribution.
+- A lost individual email response followed by a restart yielded one message. For all 11 recipients the sink rejected one before acceptance and lost another reply after acceptance. Only the failed recipient could be retried. After retry, the sink had 11 distinct recipients and 11 messages. The uncertain result remained unconfirmed.
+- Inspected light and dark screens at 320, 768 and 1280 px. Rendered all five email types from the sink at 320 and 1280 px with no horizontal overflow. The messages retain a light surface in Chromium with a dark preference. Physical devices, screen reader speech, real provider behavior and inbox rendering remain release checks.
+
 ## Next dependency
 
-Prepare [4D · Removal and bulk jobs](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Finish the other cases in [handoff scenario 2](../../HANDOFF.md#2-a-balance-survives-administrative-changes), including bulk reset followed by approval and deletion with transfers. Include balance receipts, free-text adjustment reasons and transfer snapshots in the deletion review. Preserve historical authorship on surviving records. Check storage during release rehearsal. Final export authorization during reassignment remains part of milestone 6.
+Prepare [5 · Catalog and AutoGen](2026-12-25-redesign-implementation.md#5--catalog-and-autogen). Start with staged catalog updates, then integrate employee identity, mapping changes, batch review, atomic daily commitment and recovery. Use synthetic provider data only. Concurrent authorization at final workbook release remains part of milestone 6.
 
-**Release boundary.** Coordinate the schema 5 upgrade and client cutover. Older forms that send points or employment on PATCH will now fail. Verify the HTTPS application origin and staffed `APP_EMAIL_SUPPORT` mailbox before release. No live accounts, live mail, production migration, preview, PR, deployment or merge.
+**Release boundary.** Rehearse schema 6 and coordinated cutover, including the removed direct routes and nullable live creator link. Check storage for retained receipts, per-account reset effects and per-recipient mail history against the 1 GB limit. Verify the trusted HTTPS origin and staffed support address before release. No production changes, live mail, preview, PR, deployment or merge.

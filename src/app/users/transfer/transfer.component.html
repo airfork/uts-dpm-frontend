@@ -1,0 +1,277 @@
+@if (authorized()) {
+  <main class="m3-workflow stack numbers">
+    <header class="group between">
+      <h1>Reassign drivers</h1>
+      @if (source() && only() !== -1) {
+        <a class="action" [routerLink]="['/users', only() || sourceId()]">Back to profile</a>
+      } @else {
+        <a class="action" routerLink="/users">Back to Users</a>
+      }
+    </header>
+
+    @if (failed()) {
+      <div class="notice" role="alert">
+        Couldn’t check assignments and saved transfers. Try again before making changes.
+        <button type="button" class="action outline" (click)="refresh()">Retry</button>
+      </div>
+    } @else if (tickets().length) {
+      @for (ticket of tickets(); track ticket.requestId) {
+        @let input = ticket.input;
+        @let from = receiptLabel(ticket, input.sourceId);
+        @let reviewingThis = reviewing() === ticket.requestId;
+        <section class="receipt stack" [attr.data-request-id]="ticket.requestId">
+          <div>
+            <h2 tabindex="-1">
+              @switch (ticket.status) {
+                @case ('REGISTERED') {
+                  {{ reviewingThis ? 'Review transfer' : 'Saved transfer' }}
+                }
+                @case ('APPLIED') {
+                  Transfer complete
+                }
+                @case ('REJECTED') {
+                  Transfer not applied
+                }
+                @default {
+                  {{ busy() || 'Transfer unconfirmed' }}
+                }
+              }
+            </h2>
+            @if (ticket.status === 'REJECTED') {
+              <p role="alert">
+                This transfer was canceled or the details changed. No changes were made by this
+                request. Check the latest assignments before trying again.
+              </p>
+            } @else if (ticket.status === 'UNKNOWN' && !busy()) {
+              <p class="error" role="alert">
+                Check status before trying again. If you still can’t confirm the result, give the
+                reference to a UTS administrator.
+              </p>
+            }
+            <p class="muted">Reference {{ ticket.requestId }}</p>
+          </div>
+          <div>
+            <p>
+              From <strong>{{ from }}</strong>
+            </p>
+            @if (input.replacementId; as id) {
+              <p>
+                To <strong>{{ receiptLabel(ticket, id) }}</strong>
+              </p>
+            }
+            @if (input.role) {
+              <p>
+                <strong
+                  >End review rights for {{ from }} and change their role to
+                  {{ input.role }}.</strong
+                >
+              </p>
+            }
+          </div>
+          <div>
+            <h3>
+              {{ input.all ? 'All assigned accounts' : 'Selected accounts' }} · {{ ticket.count }} ·
+              {{ ticket.pending }} pending
+            </h3>
+            @for (row of input.rows; track row.id) {
+              <div class="line">
+                <span
+                  >{{ receiptLabel(ticket, row.id) }}
+                  {{ row.id === input.sourceId ? '(self-assigned)' : '' }}</span
+                >
+                <span class="muted">{{ row.pending }} pending</span>
+              </div>
+            } @empty {
+              <p>No assigned accounts. Only the role changes.</p>
+            }
+          </div>
+          @if (ticket.status === 'REGISTERED') {
+            <p>Balances, DPMs and previous review decisions stay intact.</p>
+          }
+          <div class="group between">
+            @switch (ticket.status) {
+              @case ('UNKNOWN') {
+                @if (!busy()) {
+                  <button type="button" class="action primary" (click)="send(ticket, 'check')">
+                    Check status
+                  </button>
+                  @if (ticket.missing) {
+                    <button type="button" class="action outline" (click)="send(ticket, 'retry')">
+                      Retry registration
+                    </button>
+                  }
+                }
+              }
+              @case ('REGISTERED') {
+                <button
+                  type="button"
+                  class="action"
+                  [disabled]="!!busy()"
+                  (click)="send(ticket, 'cancel')"
+                >
+                  Cancel transfer
+                </button>
+                @if (reviewingThis) {
+                  <button
+                    type="button"
+                    class="action primary"
+                    [disabled]="!!busy()"
+                    (click)="$event.detail < 2 && send(ticket, 'execute')"
+                  >
+                    Confirm transfer
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="action outline"
+                    [disabled]="!!busy()"
+                    (click)="review(ticket)"
+                  >
+                    Review saved transfer
+                  </button>
+                }
+              }
+              @default {
+                <button
+                  type="button"
+                  class="action outline"
+                  [disabled]="!!busy()"
+                  (click)="done(ticket)"
+                >
+                  Done
+                </button>
+              }
+            }
+          </div>
+        </section>
+      }
+      @if (ackFailed()) {
+        <p role="alert" class="error">Couldn’t close the receipt. Try Done again.</p>
+      }
+    } @else if (source() || !busy()) {
+      @if (!source() || (only() !== null && !reports().length)) {
+        <p role="alert" class="notice">
+          This assignment is unavailable. Return to Users to check the current manager.
+        </p>
+        <a class="action" routerLink="/users">Users</a>
+      } @else {
+        <div class="group between">
+          <h2 tabindex="-1">Assigned to {{ label(source()!) }}</h2>
+          <button type="button" class="action" (click)="refresh()">Refresh</button>
+        </div>
+        @if (restored()) {
+          <p role="status" class="notice">
+            Restored your available selections. Check the current assignments and pending counts.
+          </p>
+        }
+        @if (allowRole()) {
+          <div class="field">
+            <label for="transfer-role">Role for {{ label(source()!) }} after transfer</label>
+            <select
+              id="transfer-role"
+              class="control"
+              (change)="edit({ role: $any($event.target).value })"
+            >
+              <option value="" [selected]="!draft().role">Keep {{ source()!.role }} role</option>
+              @for (role of ['Driver', 'Analyst', 'Supervisor']; track role) {
+                <option [value]="role" [selected]="draft().role === role">
+                  End review rights · {{ role }}
+                </option>
+              }
+            </select>
+            @if (draft().role) {
+              <p class="muted">
+                Changing this role ends review rights. All remaining assignments, including any
+                self-assignment, must move together.
+              </p>
+            }
+          </div>
+        }
+        @if (reports().length) {
+          <div>
+            @if (only() === null) {
+              <label class="line">
+                <input
+                  id="transfer-all"
+                  type="checkbox"
+                  [checked]="all()"
+                  [disabled]="!!draft().role"
+                  (change)="edit({ all: $any($event.target).checked })"
+                />
+                <span>All {{ reports().length }} assigned accounts</span>
+              </label>
+              @if (!all()) {
+                <label for="transfer-search">Search assigned accounts</label>
+                <input
+                  type="search"
+                  id="transfer-search"
+                  class="control"
+                  [value]="draft().search"
+                  (input)="search($any($event.target).value)"
+                />
+              }
+            }
+            @for (row of visible(); track row.id) {
+              <label class="line">
+                <input
+                  type="checkbox"
+                  [attr.data-person-id]="row.id"
+                  [disabled]="all() || only() !== null"
+                  [checked]="all() || only() !== null || draft().ids.includes(row.id)"
+                  (change)="toggle(row.id, $any($event.target).checked)"
+                />
+                <span>{{ label(row) }} {{ row.id === sourceId() ? '(self-assigned)' : '' }}</span>
+                <span class="muted">{{ row.pending }} pending</span>
+              </label>
+            } @empty {
+              <p role="status">
+                No matching accounts.
+                <button type="button" class="action" (click)="search('')">Clear search</button>
+              </p>
+            }
+          </div>
+          <div class="field">
+            <label for="transfer-replacement">Replacement manager</label>
+            <select
+              id="transfer-replacement"
+              class="control"
+              [disabled]="!candidates().length"
+              (change)="edit({ replacementId: +$any($event.target).value || null })"
+            >
+              <option value="" [selected]="!replacement()">Choose a manager or admin</option>
+              @for (person of candidates(); track person.id) {
+                <option [value]="person.id" [selected]="replacement()?.id === person.id">
+                  {{ label(person) }}
+                </option>
+              }
+            </select>
+            @if (!candidates().length) {
+              <p class="error">No eligible replacement is available.</p>
+            }
+          </div>
+        } @else {
+          <p role="status">No accounts are assigned to {{ label(source()!) }}.</p>
+        }
+        @if (reports().length || allowRole()) {
+          <div class="group between">
+            <strong role="status">{{ selected().length }} selected · {{ total() }} pending</strong>
+            <button type="button" class="action" [disabled]="!!busy()" (click)="clear()">
+              Clear selections
+            </button>
+            <button
+              type="button"
+              class="action primary"
+              [disabled]="!canReview()"
+              (click)="register()"
+            >
+              Review transfer
+            </button>
+          </div>
+        }
+      }
+    }
+    @if (busy()) {
+      <p role="status">{{ busy() }}</p>
+    }
+  </main>
+}

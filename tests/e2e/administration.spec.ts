@@ -106,7 +106,7 @@ test('admin creation invites optional setup and a successful resend save retires
       email,
       firstname: 'Casey',
       lastname: 'Grant',
-      manager: 'Morgan Brooks',
+      managerId: 4,
       role: 'Driver',
       fullTime: false,
     },

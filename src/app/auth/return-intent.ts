@@ -6,7 +6,12 @@ export function isBookmark(path: string): boolean {
   return (
     /^\/(?:\?(?:dpm|record)=[1-9]\d{0,15})?$/.test(path) ||
     /^\/approvals(?:\?dpm=[1-9]\d{0,15})?$/.test(path) ||
-    /^\/users(?:\/[1-9]\d{0,15}(?:\?tab=(?:info|dpms|detail-actions))?)?$/.test(path) ||
+    /^\/drivers(?:\/[1-9]\d{0,15}(?:\?dpm=[1-9]\d{0,15})?)?$/.test(path) ||
+    /^\/users\/[1-9]\d{0,15}\?dpm=[1-9]\d{0,15}$/.test(path) ||
+    /^\/users(?:\/[1-9]\d{0,15}(?:\?tab=(?:info|dpms(?:&dpm=[1-9]\d{0,15})?|detail-actions))?)?$/.test(
+      path
+    ) ||
+    /^\/users\/[1-9]\d{0,15}\/reassign(?:\?only=[1-9]\d{0,15})?$/.test(path) ||
     /^\/dpm(?:\?tab=(?:new|edit))?$/.test(path) ||
     path === '/autogen' ||
     path === '/datagen'

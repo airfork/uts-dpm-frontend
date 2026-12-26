@@ -11,7 +11,7 @@ import {
 
 const destinations = {
   ADMIN: ['New DPM', 'AutoGen', 'Approvals', 'Exports', 'Administration'],
-  MANAGER: ['New DPM', 'AutoGen', 'Approvals', 'Exports'],
+  MANAGER: ['New DPM', 'AutoGen', 'Approvals', 'My Drivers', 'Exports'],
   SUPERVISOR: ['New DPM', 'AutoGen'],
   ANALYST: ['New DPM', 'AutoGen', 'Exports'],
   DRIVER: ['My DPMs'],
@@ -19,9 +19,10 @@ const destinations = {
 const forbidden = {
   ADMIN: [],
   MANAGER: ['/users/8', '/dpms/colors'],
-  SUPERVISOR: ['/users/8', '/dpms/colors', '/dpms/queue', '/datagen/users'],
-  ANALYST: ['/users/8', '/dpms/colors', '/dpms/queue'],
+  SUPERVISOR: ['/roster', '/users/8', '/dpms/colors', '/dpms/queue', '/datagen/users'],
+  ANALYST: ['/roster', '/users/8', '/dpms/colors', '/dpms/queue'],
   DRIVER: [
+    '/roster',
     '/users/8',
     '/dpms/colors',
     '/dpms/queue',
@@ -41,6 +42,9 @@ test('protected bookmarks lead to sign-in without exposing their destination', a
     '/approvals',
     '/users',
     '/users/8',
+    '/drivers',
+    '/drivers/8?dpm=2',
+    '/users/4/reassign?only=8',
     '/dpm?next=/login',
   ]) {
     await page.goto(route);
@@ -89,7 +93,15 @@ for (const role of Object.keys(accounts) as (keyof typeof accounts)[]) {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('heading', { name: 'My DPMs' })).toBeVisible();
       await page.evaluate(() => localStorage.setItem('role', 'ADMIN'));
-      for (const url of ['/dpm', '/autogen', '/approvals', '/datagen', '/users/8']) {
+      for (const url of [
+        '/dpm',
+        '/autogen',
+        '/approvals',
+        '/datagen',
+        '/users/8',
+        '/drivers/8',
+        '/users/4/reassign',
+      ]) {
         await page.goto(url);
         await expect(page).toHaveURL('/errors/403');
         await expect(page.getByRole('heading', { name: '403' })).toBeVisible();
@@ -160,8 +172,12 @@ test('an admin profile bookmark reopens the correct user and tab after login', a
   await signIn(page, accounts.ADMIN.email);
   await expect(page).toHaveURL('/users/8?tab=dpms');
   await expect(page.getByRole('heading', { name: 'Ray Test' })).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'Approved', exact: true })).toBeVisible();
-  await expect(page.getByRole('cell', { name: 'Not looked at', exact: true })).toBeVisible();
+  await expect(
+    page.locator('app-staff-history .record').filter({ hasText: 'Approved' })
+  ).toBeVisible();
+  await expect(
+    page.locator('app-staff-history .record').filter({ hasText: 'Pending' })
+  ).toBeVisible();
 });
 
 test('a manager signing in from an admin bookmark cannot open the profile', async ({ page }) => {

@@ -8,6 +8,8 @@ import { DatagenComponent } from './datagen/datagen.component';
 import { ApprovalsComponent } from './approvals/approvals.component';
 import { DpmsComponent } from './dpms/dpms.component';
 import { DpmPageComponent } from './dpm-page/dpm-page.component';
+import { UsersListComponent } from '../users/users-list/users-list.component';
+import { StaffHistoryComponent } from '../users/staff-history/staff-history.component';
 
 export const DPM_ROUTES: Route[] = [
   {
@@ -40,6 +42,21 @@ export const DPM_ROUTES: Route[] = [
         data: {
           allowedRoles: access.entry,
         },
+      },
+      {
+        path: 'drivers',
+        component: UsersListComponent,
+        title: GenerateTitle('My Drivers'),
+        canActivate: [authGuard],
+        data: { allowedRoles: access.drivers },
+      },
+      {
+        path: 'drivers/:id',
+        component: StaffHistoryComponent,
+        title: GenerateTitle('Driver history'),
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        canActivate: [authGuard],
+        data: { allowedRoles: access.drivers },
       },
       {
         path: 'datagen',

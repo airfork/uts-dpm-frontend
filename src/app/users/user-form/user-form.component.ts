@@ -1,6 +1,5 @@
 import {
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   DestroyRef,
   output,
   Component,
@@ -15,7 +14,6 @@ import {
   AbstractControl,
   FormControl,
   FormGroup,
-  FormsModule,
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
@@ -29,8 +27,20 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NotificationService } from '../../services/notification.service';
 import CreateUserDto from '../../models/create-user-dto';
 import { HttpErrorResponse } from '@angular/common/http';
-import { NgClass } from '@angular/common';
+import { Person } from '../../models/roster';
+import {
+  IdentityLookupComponent,
+  LookupOption,
+} from '../../ui/autocomplete/identity-lookup.component';
 import { ButtonComponent } from '../../ui/button/button.component';
+
+export function isReviewer(role: string) {
+  return role === 'Manager' || role === 'Admin';
+}
+
+function requiredName(control: AbstractControl<string | null>) {
+  return control.value?.trim() ? null : { required: true };
+}
 
 const POINTS_VALIDATORS = [Validators.required, Validators.pattern(/-?\d+/)];
 
@@ -38,7 +48,8 @@ const POINTS_VALIDATORS = [Validators.required, Validators.pattern(/-?\d+/)];
   selector: 'app-user-form',
   templateUrl: './user-form.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgClass, FormsModule, ReactiveFormsModule, ButtonComponent],
+  styleUrl: './user-form.component.css',
+  imports: [IdentityLookupComponent, ReactiveFormsModule, ButtonComponent],
 })
 export class UserFormComponent implements OnInit, OnChanges {
   private readonly destroyRef = inject(DestroyRef);
@@ -46,15 +57,26 @@ export class UserFormComponent implements OnInit, OnChanges {
   private userService = inject(UserService);
   private authService = inject(AuthService);
   private notificationService = inject(NotificationService);
-  private changeDetector = inject(ChangeDetectorRef);
+  readonly accessLost = output<void>();
+  readonly refreshManagers = output<void>();
+  readonly managerRejected = signal(false);
 
   @Input() @Required layout: 'create' | 'edit' = 'edit';
-  @Input() managers: string[] | null | undefined = undefined;
+  @Input() set managers(rows: readonly Person[]) {
+    this.managerOptions = rows
+      .filter((row) => row.eligible === true)
+      .map(({ id, name, distinguishingLabel }) => ({
+        id,
+        label: name,
+        detail: distinguishingLabel,
+      }));
+  }
+  managerOptions: LookupOption[] = [];
   @Input() userInfo?: { user: GetUserDetailDto; id: string };
   user = signal<GetUserDetailDto | null>(null);
   userId = signal<string | null>(null);
   waiting = signal(false);
-  readonly staleAddress = signal(false);
+  readonly conflict = signal('');
   roles = signal<string[]>([]);
 
   // Store original values for change detection
@@ -62,10 +84,10 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   userFormGroup = new FormGroup({
     email: new FormControl('', [Validators.required, Validators.email]),
-    firstname: new FormControl('', [Validators.required]),
-    lastname: new FormControl('', [Validators.required]),
+    firstname: new FormControl('', requiredName),
+    lastname: new FormControl('', requiredName),
     points: new FormControl(0, POINTS_VALIDATORS),
-    manager: new FormControl(''),
+    managerId: new FormControl<number | null>(null, Validators.required),
     role: new FormControl(''),
     fullTime: new FormControl(false, { nonNullable: true }),
   });
@@ -76,10 +98,6 @@ export class UserFormComponent implements OnInit, OnChanges {
     // an access-link review refreshes the account in the parent component.
     if (info && !info.firstChange && this.layout === 'edit' && this.userInfo) {
       if (this.userId() !== this.userInfo.id || !this.hasFormChanged()) this.initEditLayout();
-    }
-    if (changes['managers'] && this.layout === 'create') {
-      this.managers = changes['managers'].currentValue;
-      this.setCreateFormData();
     }
   }
 
@@ -92,7 +110,7 @@ export class UserFormComponent implements OnInit, OnChanges {
   }
 
   onSubmit() {
-    if (this.waiting()) return;
+    if (this.waiting() || this.isButtonDisabled()) return;
     if (this.layout == 'edit') {
       this.editUser();
     } else {
@@ -102,7 +120,13 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   isButtonDisabled(): boolean {
     if (this.layout === 'edit') {
-      return this.staleAddress() || !this.userFormGroup.valid || !this.hasFormChanged();
+      const role = this.userFormGroup.controls.role;
+      return (
+        !!this.conflict() ||
+        !this.userFormGroup.valid ||
+        !this.hasFormChanged() ||
+        (role.enabled && !this.roles().includes(role.value ?? ''))
+      );
     }
 
     return !this.userFormGroup.valid;
@@ -134,21 +158,6 @@ export class UserFormComponent implements OnInit, OnChanges {
       this.userFormGroup.markAsPristine();
       this.userFormGroup.markAsUntouched();
     }
-  }
-
-  getInputBorderClass(control: AbstractControl | null, controlName?: string): string {
-    if (control == null) {
-      return 'border-neutral-200 dark:border-neutral-600 focus:border-primary-500 focus:ring-primary-500/20';
-    }
-
-    if (this.hasErrors(control)) {
-      return 'border-error-500 focus:border-error-500 focus:ring-error-500/20';
-    }
-    // Show success state only if control is valid AND value has actually changed from original
-    if (control.valid && controlName && this.hasFieldChanged(controlName)) {
-      return 'border-success-500 focus:border-success-500 focus:ring-success-500/20';
-    }
-    return 'border-neutral-200 dark:border-neutral-600 focus:border-primary-500 focus:ring-primary-500/20';
   }
 
   getEmailValidationMessages(): string {
@@ -224,29 +233,13 @@ export class UserFormComponent implements OnInit, OnChanges {
       firstname: user.firstname,
       lastname: user.lastname,
       points: user.points,
-      manager: this.managers![0],
-      role: this.roles()[0],
+      managerId: null,
+      role: user.role,
       fullTime: user.fullTime,
     };
 
     this.userFormGroup.reset(initialValues);
     this.originalValues = { ...initialValues };
-  }
-
-  private setCreateFormData() {
-    if (this.managers) {
-      this.userFormGroup.reset({
-        manager: this.managers[0],
-        role: this.roles()[0],
-        fullTime: false,
-      });
-    } else {
-      this.userFormGroup.reset({
-        role: this.roles()[0],
-        fullTime: false,
-      });
-    }
-    this.points?.removeValidators(POINTS_VALIDATORS);
   }
 
   private changedProfileFields(baseline = this.originalValues): Partial<UserDetailDto> {
@@ -264,7 +257,7 @@ export class UserFormComponent implements OnInit, OnChanges {
       email: values.email!,
       firstname: values.firstname!,
       lastname: values.lastname!,
-      manager: values.manager!,
+      managerId: values.managerId!,
       role: values.role!,
       fullTime: values.fullTime!,
     };
@@ -272,8 +265,8 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   private initCreateLayout() {
     this.roles.set(this.userService.orderRoles('Driver'));
-    this.setCreateFormData();
-    this.changeDetector.detectChanges();
+    this.userFormGroup.controls.points.disable();
+    this.userFormGroup.reset({ role: 'Driver' });
   }
 
   private initEditLayout() {
@@ -282,12 +275,14 @@ export class UserFormComponent implements OnInit, OnChanges {
       return;
     }
 
-    this.staleAddress.set(false);
+    this.conflict.set('');
     const user = this.userInfo.user;
     this.user.set(user);
     this.userId.set(this.userInfo.id);
-    this.roles.set(this.userService.orderRoles(user.role));
-    this.managers = this.userService.orderManagers(user.manager, user.managers);
+    const roles = this.userService.orderRoles(user.role);
+    this.roles.set(isReviewer(user.role) ? roles.filter(isReviewer) : roles);
+    // Assignment changes always go through the transfer review.
+    this.userFormGroup.controls.managerId.disable();
 
     if (this.authService.userData.accountId === Number(this.userInfo.id)) {
       this.userFormGroup.get('role')!.disable();
@@ -305,6 +300,7 @@ export class UserFormComponent implements OnInit, OnChanges {
     const submitted = this.userFormGroup.getRawValue();
     const patch = this.changedProfileFields();
     if (patch.email !== undefined) patch.addressRevision = user.addressRevision;
+    if (patch.role !== undefined) patch.revision = user.revision;
     this.waiting.set(true);
 
     this.userService
@@ -326,13 +322,22 @@ export class UserFormComponent implements OnInit, OnChanges {
         },
         error: (error: HttpErrorResponse) => {
           this.waiting.set(false);
-          if (this.userId() === userId && error.status === 409) this.staleAddress.set(true);
+          if (this.userId() !== userId) return;
+          if ([401, 403, 404].includes(error.status)) this.accessLost.emit();
+          else if (error.status === 409) {
+            this.conflict.set(
+              patch.role === undefined
+                ? 'The saved email changed. Refresh the page and review the current address before trying again.'
+                : 'The account changed. Refresh the page and review the current role and email before trying again.'
+            );
+          }
         },
       });
   }
 
   private createUser() {
     this.waiting.set(true);
+    this.managerRejected.set(false);
     this.userService
       .createUser(this.formGroupToCreateUserDto())
       .pipe(
@@ -343,15 +348,18 @@ export class UserFormComponent implements OnInit, OnChanges {
       .subscribe({
         next: () => {
           this.notificationService.showSuccess('User created');
-          this.userFormGroup.reset({
-            manager: this.managers![0],
-            role: this.roles()[0],
-            fullTime: false,
-          });
-          this.changeDetector.detectChanges();
+          this.userFormGroup.reset({ role: 'Driver' });
+          this.profileSaved.emit('');
         },
         error: (error: HttpErrorResponse) => {
-          if (error.status === 422) {
+          if ([401, 403].includes(error.status)) {
+            this.accessLost.emit();
+          } else if (error.status === 400) {
+            // The selected reviewer may have lost eligibility since the last roster read.
+            this.userFormGroup.controls.managerId.reset();
+            this.managerRejected.set(true);
+            this.refreshManagers.emit();
+          } else if (error.status === 422) {
             this.notificationService.showError(
               'A user with this email/username already exists',
               'Error'
@@ -360,10 +368,8 @@ export class UserFormComponent implements OnInit, OnChanges {
             this.userFormGroup.reset({ ...values, email: '' });
             this.firstname?.markAsTouched();
             this.lastname?.markAsTouched();
-            this.changeDetector.detectChanges();
           } else {
             this.notificationService.showError('Something went wrong, please try again', 'Error');
-            console.error('Something went wrong trying to create the user', error);
           }
         },
       });

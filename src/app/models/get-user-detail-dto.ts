@@ -1,7 +1,10 @@
 import UserDetailDto from './user-detail-dto';
 
 export default interface GetUserDetailDto extends UserDetailDto {
-  managers: string[];
+  manager: string;
+  managerId: number;
+  reportCount: number;
+  revision: number;
   addressRevision: number;
   accessKind: 'SETUP' | 'RESET';
 }

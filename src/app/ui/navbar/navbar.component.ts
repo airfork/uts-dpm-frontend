@@ -15,6 +15,7 @@ const destinations = [
   { path: '/dpm', label: 'New DPM', roles: access.entry },
   { path: '/autogen', label: 'AutoGen', roles: access.entry },
   { path: '/approvals', label: 'Approvals', roles: access.review },
+  { path: '/drivers', label: 'My Drivers', roles: access.drivers },
   { path: '/datagen', label: 'Exports', roles: access.exports },
   { path: '/', label: 'My DPMs', roles: ['DRIVER'] },
 ];

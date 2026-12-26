@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import {
   afterNextRender,
@@ -11,6 +12,7 @@ import {
   linkedSignal,
   model,
   output,
+  TemplateRef,
   untracked,
   viewChild,
   viewChildren,
@@ -30,13 +32,18 @@ export interface LedgerRecord {
   facts?: readonly { label: string; value: string }[];
 }
 
+export interface LedgerPageRequest {
+  anchor: string;
+  desktopSize?: number;
+}
+
 let ledgerCount = 0;
 
 @Component({
   selector: 'app-ledger',
   standalone: true,
   host: { role: 'region', 'aria-label': 'Records', tabindex: '-1' },
-  imports: [SignedPointsPipe],
+  imports: [NgTemplateOutlet, SignedPointsPipe],
   templateUrl: './ledger.component.html',
   styles: `
     :host {
@@ -84,20 +91,35 @@ export class LedgerComponent {
   // stale detail while the owner rechecks an authorized route.
   readonly selectedId = input<string | null>(null);
   readonly selectedIdChange = output<string | null>();
+  readonly detailActions = input<TemplateRef<unknown> | null>(null);
+  // Used only when mounting a fresh ledger after the parent rechecks access.
+  readonly restoreId = input<string | null>(null);
+  readonly positionChange = output<string | null>();
   readonly emptyMessage = input('No records.');
   readonly prefix = 'ledger-' + ++ledgerCount + '-';
   readonly backLabel = input('Back to records');
   readonly desktopSize = model(10);
+  // Staff history must recheck access before revealing a different slice.
+  readonly recheckPages = input(false);
+  readonly pageRequest = output<LedgerPageRequest>();
   private readonly compact = toSignal(inject(BreakpointObserver).observe('(max-width: 42.5rem)'), {
     requireSync: true,
   });
-  readonly size = computed(() => (this.compact().matches ? 10 : this.desktopSize()));
+  private readonly initialCompact = this.compact().matches;
+  readonly size = computed(() => {
+    const compact = this.recheckPages() ? this.initialCompact : this.compact().matches;
+    return compact ? 10 : this.desktopSize();
+  });
 
   // A collapsed row is still a reading position, including after browser Back.
   private readonly anchor = linkedSignal<readonly LedgerRecord[], string | null>({
     source: this.records,
     computation: (rows, previous) => {
-      if (!previous?.value) return null;
+      if (!previous) {
+        const id = untracked(this.restoreId);
+        return rows.some((row) => row.id === id) ? id : null;
+      }
+      if (!previous.value) return null;
       if (rows.some((row) => row.id === previous.value)) return previous.value;
       const index = previous.source.findIndex((row) => row.id === previous.value);
       return rows[Math.min(index, rows.length - 1)]?.id ?? null;
@@ -121,11 +143,16 @@ export class LedgerComponent {
   constructor() {
     // Only an explicit selection, changed availability or page-size reflow should
     // move focus. Refreshing an unchanged list must not interrupt another task.
-    let previous: string | null = null;
+    let previous: string | null | undefined;
     afterRenderEffect(() => {
       const selected = this.selectedId();
       const missing = this.missing();
-      this.compact();
+      const compact = this.compact().matches;
+      if (this.recheckPages() && this.initialCompact !== compact && this.desktopSize() !== 10) {
+        // Keep the old slice until the authorized parent remounts the ledger.
+        untracked(() => this.resize(this.desktopSize()));
+        return;
+      }
       this.size();
       untracked(() => {
         if (missing) this.back()?.nativeElement.focus();
@@ -144,7 +171,10 @@ export class LedgerComponent {
   }
 
   remember(id: string): void {
-    if (this.selectedId() === null) this.anchor.set(id);
+    if (this.selectedId() === null) {
+      this.anchor.set(id);
+      this.positionChange.emit(id);
+    }
   }
 
   dismissMissing(): void {
@@ -154,12 +184,27 @@ export class LedgerComponent {
 
   reset(): void {
     this.anchor.set(null);
+    this.positionChange.emit(null);
     if (this.selectedId() !== null) this.selectedIdChange.emit(null);
+  }
+
+  resize(desktopSize: number): void {
+    if (!this.recheckPages()) {
+      this.desktopSize.set(desktopSize);
+      return;
+    }
+    const anchor = this.anchor() ?? this.visible()[0]?.id;
+    if (anchor) this.pageRequest.emit({ anchor, desktopSize });
   }
 
   turn(delta: number): void {
     const id = this.records()[this.start() + delta * this.size()].id;
+    if (this.recheckPages()) {
+      this.pageRequest.emit({ anchor: id });
+      return;
+    }
     this.anchor.set(id);
+    this.positionChange.emit(id);
     if (this.selectedId() !== null) this.selectedIdChange.emit(null);
     afterNextRender(() => this.reveal(id), { injector: this.injector });
   }

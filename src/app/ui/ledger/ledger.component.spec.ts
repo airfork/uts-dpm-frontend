@@ -1,5 +1,28 @@
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { LedgerComponent } from './ledger.component';
+
+@Component({
+  imports: [LedgerComponent],
+  template: `
+    <app-ledger [records]="records" [selectedId]="selection()" [detailActions]="actions" />
+    <ng-template #actions><a href="/next">View next step</a></ng-template>
+  `,
+})
+class WithActionsComponent {
+  records = [
+    {
+      id: '1',
+      reference: 'R1',
+      shiftDate: 'Apr 3',
+      name: 'Type',
+      block: '1',
+      points: 0,
+      notes: '',
+    },
+  ];
+  selection = signal<string | null>(null);
+}
 
 describe('LedgerComponent', () => {
   const records = Array.from({ length: 21 }, (_, index) => ({
@@ -11,6 +34,48 @@ describe('LedgerComponent', () => {
     points: index === 0 ? 0 : null,
     notes: 'Notes for ' + index,
   }));
+
+  it('restores the collapsed reading position from a fresh list and reports paging', () => {
+    const fixture = TestBed.createComponent(LedgerComponent);
+    const el: HTMLElement = fixture.nativeElement;
+    const moved = jasmine.createSpy();
+    fixture.componentInstance.positionChange.subscribe(moved);
+    fixture.componentRef.setInput('records', records);
+    fixture.componentRef.setInput('restoreId', '15');
+    fixture.detectChanges();
+    expect(el.querySelector('.record:focus')?.textContent).toContain('DPM-15');
+    expect(el.querySelector('.record[aria-expanded=true]')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[aria-label="Next page"]')!.click();
+    fixture.detectChanges();
+    expect(moved).toHaveBeenCalledWith('20');
+    expect(el.querySelector('.record:focus')?.textContent).toContain('DPM-20');
+  });
+
+  it('keeps personal page-size changes local by default', () => {
+    const fixture = setup();
+    const page = jasmine.createSpy();
+    fixture.componentInstance.pageRequest.subscribe(page);
+    const size = fixture.nativeElement.querySelector('.page-size') as HTMLSelectElement;
+    size.value = '25';
+    size.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(page).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.desktopSize()).toBe(25);
+    expect(fixture.nativeElement.querySelector('.record:focus')?.textContent).toContain('DPM-20');
+  });
+
+  it('shows an optional action only within a confirmed expanded row', () => {
+    const fixture = TestBed.createComponent(WithActionsComponent);
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+    expect(el.querySelector('a')).toBeNull();
+    fixture.componentInstance.selection.set('1');
+    fixture.detectChanges();
+    expect(el.querySelector('.extra a')?.textContent).toContain('View next step');
+    fixture.componentInstance.selection.set('missing');
+    fixture.detectChanges();
+    expect(el.querySelector('a')).toBeNull();
+  });
 
   function setup() {
     const fixture = TestBed.createComponent(LedgerComponent);

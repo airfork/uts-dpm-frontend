@@ -1,11 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
-import { DpmService } from '../../services/dpm.service';
 import { NotificationService } from '../../services/notification.service';
 import { UserDetailComponent } from './user-detail.component';
 
@@ -19,7 +18,9 @@ describe('UserDetailComponent account access', () => {
     accessKind: 'SETUP',
     points: 0,
     manager: 'Alex',
-    managers: ['Alex'],
+    managerId: 7,
+    reportCount: 0,
+    revision: 6,
     role: 'Driver',
     fullTime: false,
   };
@@ -45,14 +46,17 @@ describe('UserDetailComponent account access', () => {
         provideHttpClientTesting(),
         {
           provide: AuthService,
-          useValue: { userData: { accountId: 77, username: 'admin@example.org' } },
+          useValue: {
+            userData: { accountId: 77, username: 'admin@example.org', role: 'ADMIN' },
+            taskState: () => undefined,
+            rememberTask: () => {},
+          },
         },
-        { provide: DpmService, useValue: {} },
+        provideRouter([]),
         {
           provide: NotificationService,
           useValue: jasmine.createSpyObj('notifications', ['showSuccess', 'showError']),
         },
-        { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
         {
           provide: ActivatedRoute,
           useValue: { params, queryParamMap, snapshot: { queryParamMap: queryParamMap.value } },
@@ -60,6 +64,7 @@ describe('UserDetailComponent account access', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(UserDetailComponent);
     host = fixture.nativeElement;
     fixture.detectChanges();
@@ -76,6 +81,151 @@ describe('UserDetailComponent account access', () => {
     if (!found) throw new Error('Missing button ' + label);
     return found;
   }
+
+  it('links individual changes to the saved manager with only this recipient', () => {
+    expect(host.querySelector('#manager-select')).toBeNull();
+    expect(host.querySelector('a[href="/users/7/reassign?only=12"]')?.textContent).toContain(
+      'Change manager'
+    );
+  });
+
+  it('binds ordinary role changes to the displayed revision without sending assignment data', () => {
+    const role = host.querySelector<HTMLSelectElement>('#role-select')!;
+    role.value = 'Manager';
+    role.dispatchEvent(new Event('change'));
+    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
+    expect(patch.request.body).toEqual({ role: 'Manager', revision: 6 });
+    patch.flush(null, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(host.querySelector('form [role=alert]')?.textContent).toContain('role');
+    expect(button('Update').disabled).toBeTrue();
+  });
+
+  it('requires transfer to end review rights and blocks deleting a reviewer assigned to themself', () => {
+    params.next({ id: '7' });
+    http.expectOne(users + '/7').flush({ ...profile, role: 'Manager', reportCount: 1 });
+    fixture.detectChanges();
+    const role = host.querySelector<HTMLSelectElement>('#role-select')!;
+    expect(Array.from(role.options, (option) => option.value)).toEqual(['Manager', 'Admin']);
+    expect(host.querySelector('a[href="/users/7/reassign"]')?.textContent).toContain(
+      'Reassign drivers'
+    );
+    expect(host.textContent).toContain('1 assigned account');
+    expect(button('Delete User').disabled).toBeTrue();
+    fixture.componentInstance.deleteUserClick();
+    fixture.detectChanges();
+    expect(host.querySelector('dialog')).toBeNull();
+  });
+
+  it('clears private profile details after access is lost on a recheck', () => {
+    button('Resend setup link').click();
+    http.expectOne(users + '/12').flush(null, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(host.querySelector('#userEmail')).toBeNull();
+    expect(host.textContent).not.toContain(profile.email);
+    expect(host.querySelector('a[href="/users"]')).toBeTruthy();
+  });
+
+  it('treats a direct event link as a history tab request and unmounts history on Back', () => {
+    queryParamMap.next(convertToParamMap({ dpm: '30' }));
+    fixture.detectChanges();
+    expect(host.querySelector('app-staff-history')).toBeTruthy();
+    const request = http.expectOne(environment.baseUrl + '/roster/12/history');
+    queryParamMap.next(convertToParamMap({ tab: 'info' }));
+    fixture.detectChanges();
+    expect(host.querySelector('app-staff-history')).toBeNull();
+    expect(request.cancelled).toBeTrue();
+  });
+
+  it('clears the admin profile if shared history is inaccessible', () => {
+    queryParamMap.next(convertToParamMap({ tab: 'dpms' }));
+    fixture.detectChanges();
+    http
+      .expectOne(environment.baseUrl + '/roster/12/history')
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain(profile.email);
+    expect(host.querySelector('#userEmail')).toBeNull();
+    expect(host.querySelector('a[href="/users"]')).toBeTruthy();
+  });
+
+  it('activates a tab by keyboard and drops the event query when leaving history', () => {
+    const actions = host.querySelector<HTMLElement>('#tab-detail-actions')!;
+    actions.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    expect(document.activeElement).toBe(host.querySelector('#tab-dpms'));
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/users', '12'], {
+      queryParams: { tab: 'dpms' },
+      replaceUrl: true,
+    });
+  });
+
+  it('conceals a cached profile until a new read and closes the old confirmation', () => {
+    review();
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain(changed.email);
+    expect(host.querySelector('dialog')).toBeNull();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    fixture.detectChanges();
+    http.expectOne(users + '/12').flush(profile);
+    fixture.detectChanges();
+    expect(host.textContent).toContain(profile.email);
+    expect(host.querySelector('dialog')).toBeNull();
+  });
+
+  it('blocks deleting an account whose report count changed after opening the dialog', () => {
+    button('Delete User').click();
+    fixture.detectChanges();
+    expect(host.querySelector('dialog')).toBeTruthy();
+    fixture.componentInstance.user.update((user) => ({ ...user!, reportCount: 1 }));
+    fixture.detectChanges();
+    button('Confirm').click();
+    http.expectNone({ method: 'DELETE', url: users + '/12' });
+  });
+
+  it('allows changing between review roles with the reviewed revision', () => {
+    params.next({ id: '7' });
+    http
+      .expectOne(users + '/7')
+      .flush({ ...profile, role: 'Manager', reportCount: 3, revision: 11 });
+    fixture.detectChanges();
+    const role = host.querySelector<HTMLSelectElement>('#role-select')!;
+    role.value = 'Admin';
+    role.dispatchEvent(new Event('change'));
+    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const patch = http.expectOne({ method: 'PATCH', url: users + '/7' });
+    expect(patch.request.body).toEqual({ role: 'Admin', revision: 11 });
+    patch.flush(null);
+    http.expectOne(users + '/7').flush({ ...profile, role: 'Admin', reportCount: 3, revision: 12 });
+    fixture.detectChanges();
+    expect(role.value).toBe('Admin');
+  });
+
+  it('rechecks admin access when a tab resumes and removes the profile after a demotion', () => {
+    spyOnProperty(document, 'hidden', 'get').and.returnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    fixture.detectChanges();
+    expect(host.querySelector('main')?.hidden).toBeTrue();
+    http.expectOne(users + '/12').flush(null, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(host.querySelector('#userEmail')).toBeNull();
+    expect(host.textContent).not.toContain(profile.email);
+    expect(host.querySelector('a[href="/users"]')).toBeTruthy();
+  });
+
+  it('preserves the original draft while updating assignment counts on resume', () => {
+    const name = host.querySelector<HTMLInputElement>('#firstname')!;
+    name.value = 'Joanna';
+    name.dispatchEvent(new Event('input'));
+    spyOnProperty(document, 'hidden', 'get').and.returnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(users + '/12').flush({ ...changed, reportCount: 5 });
+    fixture.detectChanges();
+    expect(host.querySelector('main')?.hidden).toBeFalse();
+    expect(host.querySelector<HTMLInputElement>('#firstname')?.value).toBe('Joanna');
+    expect(button('Delete User').disabled).toBeTrue();
+  });
 
   function review() {
     button('Resend setup link').click();

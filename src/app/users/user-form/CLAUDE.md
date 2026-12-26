@@ -1,10 +1,12 @@
 # User Form Component
 
-Form for creating and editing user accounts with validation.
+The directory provides eligible roster entries for creation. The shared identity lookup binds an explicit numeric manager ID and drops a selection that disappears from the roster. Preserve other draft fields when the roster changes.
 
-## Index
+The editor sends a partial PATCH. Include the original address revision for an email edit and the original profile revision for a role edit. Assignment changes and loss of review rights belong to the transfer page. A profile refresh during access review must preserve an in-progress draft and its original revisions.
 
-| File                       | Contents (WHAT)                             | Read When (WHEN)                            |
-| -------------------------- | ------------------------------------------- | ------------------------------------------- |
-| `user-form.component.ts`   | Form state, validation, create/update logic | Modifying user form behavior, adding fields |
-| `user-form.component.html` | User form fields with error messages        | Changing form layout, fixing validation UI  |
+| File                          | Responsibility                                               |
+| ----------------------------- | ------------------------------------------------------------ |
+| `user-form.component.ts`      | Validation, eligible choices, draft baseline and submissions |
+| `user-form.component.html`    | Shared lookup, editable fields and linked errors             |
+| `user-form.component.css`     | Responsive form layout                                       |
+| `user-form.component.spec.ts` | Creation, editing, validation and stale choice tests         |

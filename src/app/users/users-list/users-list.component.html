@@ -1,277 +1,260 @@
-@if (users()) {
-  <div class="px-4 py-6 md:px-6 md:py-8">
-    <div class="max-w-5xl mx-auto space-y-6">
-      <app-page-header
-        icon="pi-users"
-        title="User Management"
-        subtitle="Manage system users"
-        variant="success"
-      />
-
-      <!-- Pill Tabs -->
-      <div role="tablist" class="flex gap-2">
-        <button
-          role="tab"
-          type="button"
-          class="px-5 py-2.5 font-medium text-sm rounded-lg transition-all duration-200 cursor-pointer"
-          [ngClass]="{
-            'bg-primary-600 text-white shadow-sm': activeTabName() === 'search',
-            'bg-transparent text-base-content/60 hover:text-base-content hover:bg-base-300/50':
-              activeTabName() !== 'search',
-          }"
-          (click)="activateTab('search')"
-        >
-          Search
-        </button>
-        <button
-          role="tab"
-          type="button"
-          class="px-5 py-2.5 font-medium text-sm rounded-lg transition-all duration-200 cursor-pointer"
-          [ngClass]="{
-            'bg-primary-600 text-white shadow-sm': activeTabName() === 'create',
-            'bg-transparent text-base-content/60 hover:text-base-content hover:bg-base-300/50':
-              activeTabName() !== 'create',
-          }"
-          (click)="activateTab('create')"
-        >
-          Create
-        </button>
-        <button
-          role="tab"
-          type="button"
-          class="px-5 py-2.5 font-medium text-sm rounded-lg transition-all duration-200 cursor-pointer"
-          [ngClass]="{
-            'bg-primary-600 text-white shadow-sm': activeTabName() === 'actions',
-            'bg-transparent text-base-content/60 hover:text-base-content hover:bg-base-300/50':
-              activeTabName() !== 'actions',
-          }"
-          (click)="activateTab('actions')"
-        >
-          Actions
-        </button>
-      </div>
-
-      <!-- Search Tab -->
-      <div
-        class="tab-content"
-        [class.tab-content-active]="activeTabName() === 'search'"
-        [class.tab-content-hidden]="activeTabName() !== 'search'"
-      >
-        @if (filteredUsers().length > 0) {
-          <!-- Mobile Card Layout -->
-          <div class="md:hidden space-y-3">
-            <!-- Mobile Search -->
-            <div class="relative">
-              <i
-                class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-base-content/40"
-              ></i>
-              <input
-                id="userSearchMobile"
-                type="text"
-                placeholder="Search by name..."
-                autocomplete="off"
-                class="w-full pl-11 pr-10 py-3 rounded-xl bg-base-100 border border-neutral-200 dark:border-neutral-700 text-base-content placeholder:text-base-content/40 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-                [value]="searchTerm()"
-                (input)="filterUsers($event)"
-              />
-              @if (searchTerm()) {
-                <button
-                  type="button"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-base-content/40 hover:text-base-content hover:bg-base-200 transition-colors cursor-pointer"
-                  (click)="clearSearch()"
-                  aria-label="Clear search"
-                >
-                  <i class="pi pi-times text-sm"></i>
-                </button>
-              }
-            </div>
-            @for (user of filteredUsers(); track user.id; let i = $index) {
-              <div
-                class="user-mobile-card"
-                [class.user-card-new]="isInitialLoad()"
-                [style.animation-delay]="isInitialLoad() ? i * 30 + 'ms' : '0ms'"
-                (click)="handlerUserClick(user.id)"
-              >
-                <div class="flex items-center gap-3">
-                  <div class="user-avatar">
-                    {{ getInitials(user.name) }}
-                  </div>
-                  <div class="flex-1 min-w-0">
-                    <div class="font-medium text-base-content truncate">
-                      {{ user.name | name: 'first' }}
-                      {{ user.name | name: 'last' }}
-                    </div>
-                  </div>
-                  <i class="pi pi-chevron-right text-base-content/40"></i>
-                </div>
-              </div>
-            }
-          </div>
-
-          <!-- Desktop Table with integrated search -->
-          <div
-            class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-md overflow-hidden"
+@if (authorized()) {
+  <main class="m3-workflow stack numbers">
+    <header class="group between">
+      <h1>{{ admin ? 'Users' : 'My Drivers' }}</h1>
+      @if (admin) {
+        <div class="group" role="group" aria-label="User management">
+          <button
+            class="action"
+            type="button"
+            [attr.aria-pressed]="tab() === 'search'"
+            (click)="activate('search')"
           >
-            <!-- Search bar inside card -->
-            <div class="p-4 border-b border-neutral-200 dark:border-neutral-700">
-              <div class="relative max-w-md">
-                <i
-                  class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40"
-                ></i>
-                <input
-                  autofocus
-                  id="userSearch"
-                  type="text"
-                  placeholder="Search by name..."
-                  autocomplete="off"
-                  class="w-full pl-10 pr-10 py-2 rounded-lg bg-base-200 border-0 text-base-content placeholder:text-base-content/40 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                  [value]="searchTerm()"
-                  (input)="filterUsers($event)"
-                />
-                @if (searchTerm()) {
-                  <button
-                    type="button"
-                    class="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-full text-base-content/40 hover:text-base-content hover:bg-base-300 transition-colors cursor-pointer"
-                    (click)="clearSearch()"
-                    aria-label="Clear search"
-                  >
-                    <i class="pi pi-times text-xs"></i>
-                  </button>
+            Search
+          </button>
+          <button
+            class="action"
+            type="button"
+            [attr.aria-pressed]="tab() === 'create'"
+            (click)="activate('create')"
+          >
+            Create
+          </button>
+          <button
+            class="action"
+            type="button"
+            [attr.aria-pressed]="tab() === 'actions'"
+            (click)="activate('actions')"
+          >
+            Actions
+          </button>
+        </div>
+      }
+    </header>
+
+    @if (tab() === 'search') {
+      @let filterBy = filters();
+      <section aria-label="Directory filters">
+        <div class="fields" [class.admin]="admin">
+          <div class="field">
+            <label for="userSearch">{{
+              admin ? 'Search by name or email' : 'Search by name'
+            }}</label>
+            <input
+              #search
+              id="userSearch"
+              class="control"
+              type="search"
+              autocomplete="off"
+              [value]="filterBy.search"
+              (input)="filter({ search: search.value })"
+            />
+          </div>
+          @if (admin) {
+            <div class="field">
+              <label for="roleFilter">Role</label>
+              <select #role id="roleFilter" class="control" (change)="filter({ role: role.value })">
+                <option value="" [selected]="!filterBy.role">All roles</option>
+                @for (item of roles; track item) {
+                  <option [value]="item" [selected]="item === filterBy.role">{{ item }}</option>
                 }
-              </div>
+              </select>
             </div>
-            <app-data-table
-              [data]="filteredUsers()"
-              [columns]="columns"
-              [rows]="10"
-              [rowsPerPageOptions]="[10, 25, 50]"
-              [paginator]="true"
-              [showCurrentPageReport]="true"
-              [emptyMessage]="'No users found.'"
-              (pageChange)="onPageChange($event)"
+            <div class="field">
+              <label for="managerFilter">Manager</label>
+              <select
+                #manager
+                id="managerFilter"
+                class="control"
+                (change)="filter({ managerId: +manager.value })"
+              >
+                <option value="0" [selected]="!filterBy.managerId">All managers</option>
+                @if (filterBy.managerId && !labels().has(filterBy.managerId)) {
+                  <option [value]="filterBy.managerId" selected>
+                    {{ loading() ? 'Loading…' : 'Unavailable' }}
+                  </option>
+                }
+                @for (item of reviewers(); track item.id) {
+                  <option [value]="item.id" [selected]="item.id === filterBy.managerId">
+                    {{ label(item) }}
+                  </option>
+                }
+              </select>
+            </div>
+          }
+        </div>
+        <div class="group tools">
+          @if (admin) {
+            <label class="assigned">
+              <input
+                #assigned
+                type="checkbox"
+                [checked]="filterBy.assigned"
+                (change)="filter({ assigned: assigned.checked })"
+              />
+              Assigned to me
+            </label>
+          }
+          @if (filterBy.search || filterBy.role || filterBy.managerId || filterBy.assigned) {
+            <button class="action" type="button" (click)="clear()">Clear filters</button>
+          }
+          <button class="action" type="button" (click)="refresh()" [disabled]="loading()">
+            Refresh
+          </button>
+        </div>
+      </section>
+    }
+    @if (failed()) {
+      <app-notice message="We couldn’t load the directory." [failure]="true">
+        <button class="action outline" type="button" (click)="refresh()">Retry</button>
+        <a class="action" routerLink="/">Back to My DPMs</a>
+      </app-notice>
+    } @else if (loading()) {
+      <p role="status" class="muted">Loading directory…</p>
+    } @else if (tab() === 'search') {
+      <section aria-label="Directory results">
+        @if (missing()) {
+          <app-notice message="That person is no longer in these results." />
+        }
+        @if (visible().length) {
+          <div class="person headings" [class.admin]="admin" aria-hidden="true">
+            <span>Name</span>
+            <span>Role</span>
+            @if (admin) {
+              <span>Manager</span>
+            }
+            <span class="number">Pending</span>
+            <span class="number">Balance</span>
+          </div>
+          @for (row of visible(); track row.id) {
+            <a
+              class="person record"
+              [class.admin]="admin"
+              [attr.data-person-id]="row.id"
+              [routerLink]="[admin ? '/users' : '/drivers', row.id]"
+              (focus)="focusRow(row.id)"
+              (click)="remember(row.id)"
             >
-              <ng-template #bodyTemplate let-user let-i="index">
-                <tr
-                  class="user-row"
-                  [class.user-row-new]="isInitialLoad()"
-                  [style.animation-delay]="isInitialLoad() ? i * 30 + 'ms' : '0ms'"
-                  (click)="handlerUserClick(user.id)"
+              <span class="name"
+                >{{ row.name }}
+                @if (row.distinguishingLabel) {
+                  <small>{{ row.distinguishingLabel }}</small>
+                }
+              </span>
+              <span class="role">{{ row.role }}</span>
+              @if (admin) {
+                <span class="manager"
+                  ><span class="descriptor">Manager </span
+                  >{{ labels().get(row.managerId) || 'Unavailable' }}</span
                 >
-                  <td class="px-4 py-3">
-                    <div class="flex items-center gap-3">
-                      <div class="user-avatar user-avatar-sm">
-                        {{ getInitials(user.name) }}
-                      </div>
-                      <span class="text-sm font-medium text-base-content">
-                        {{ user.name | name: 'last' }}
-                      </span>
-                    </div>
-                  </td>
-                  <td class="px-4 py-3 text-sm text-base-content/70">
-                    {{ user.name | name: 'first' }}
-                  </td>
-                </tr>
-              </ng-template>
-            </app-data-table>
+              }
+              <span class="number pending"
+                >{{ row.pending }}<span class="descriptor"> pending</span></span
+              >
+              <strong class="number balance">{{ row.points | signedPoints }}</strong>
+            </a>
+          }
+          <div class="group between pager">
+            <small role="status"
+              >{{ start() + 1 }}–{{ start() + visible().length }} of {{ filtered().length }}</small
+            >
+            <div class="group">
+              <select
+                #sizeControl
+                class="control page-size"
+                aria-label="Rows per page"
+                [value]="desktopSize()"
+                (change)="resize(+sizeControl.value)"
+              >
+                <option value="10">10 rows</option>
+                <option value="25">25 rows</option>
+                <option value="50">50 rows</option>
+              </select>
+              <button
+                type="button"
+                class="action icon outline"
+                aria-label="Previous page"
+                [disabled]="!start()"
+                (click)="turn(-1)"
+              >
+                <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="m12 5-5 5 5 5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="action icon outline"
+                aria-label="Next page"
+                [disabled]="start() + visible().length === filtered().length"
+                (click)="turn(1)"
+              >
+                <svg class="glyph" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="m8 5 5 5-5 5" />
+                </svg>
+              </button>
+            </div>
           </div>
         } @else {
-          <app-empty-state
-            heading="No Users Found"
-            description="Try adjusting your search criteria"
-          />
+          <p role="status">
+            {{
+              rows().length
+                ? 'No matches. Try a different search or clear filters.'
+                : admin
+                  ? 'No users found.'
+                  : 'No drivers assigned to you.'
+            }}
+          </p>
         }
-      </div>
-
-      <!-- Create Tab -->
-      <div
-        class="tab-content"
-        [class.tab-content-active]="activeTabName() === 'create'"
-        [class.tab-content-hidden]="activeTabName() !== 'create'"
-      >
-        <div
-          class="bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-md overflow-hidden"
-        >
-          <app-user-form layout="create" [managers]="managers()"></app-user-form>
+      </section>
+    }
+    @if (admin && creating()) {
+      <section [hidden]="tab() !== 'create' || loading() || failed()">
+        <h2>Create user</h2>
+        <app-user-form
+          layout="create"
+          [managers]="managers()"
+          (profileSaved)="refresh()"
+          (accessLost)="accessLost()"
+          (refreshManagers)="refresh()"
+        />
+      </section>
+    }
+    @if (admin && tab() === 'actions' && !loading() && !failed()) {
+      <section class="stack">
+        <h2>Point balances</h2>
+        <p>Directory filters do not limit these actions.</p>
+        <div class="group">
+          <button
+            class="action outline"
+            type="button"
+            [disabled]="busy()"
+            (click)="confirm('email')"
+          >
+            Send Points Email
+          </button>
+          <span>Email all users their current point balances.</span>
         </div>
-      </div>
-
-      <!-- Actions Tab -->
-      <div
-        class="tab-content"
-        [class.tab-content-active]="activeTabName() === 'actions'"
-        [class.tab-content-hidden]="activeTabName() !== 'actions'"
-      >
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="user-action-card border-l-primary-500" (click)="sendEmailClick()">
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-10 h-10 rounded-lg bg-primary-500/10 flex items-center justify-center">
-                <i class="pi pi-envelope text-primary-500"></i>
-              </div>
-              <h3 class="text-lg font-semibold text-base-content">Send Points Email</h3>
-            </div>
-            <p class="text-sm text-base-content/60">
-              Send an email to all users with their current point balance.
-            </p>
-          </div>
-
-          <div class="user-action-card border-l-error-500" (click)="resetPointsClick()">
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-10 h-10 rounded-lg bg-error-500/10 flex items-center justify-center">
-                <i class="pi pi-refresh text-error-500"></i>
-              </div>
-              <h3 class="text-lg font-semibold text-base-content">Reset Points Balance</h3>
-            </div>
-            <p class="text-sm text-base-content/60">
-              Reset all users' point balances back to zero. This action cannot be undone.
-            </p>
-          </div>
+        <div class="group">
+          <button
+            class="action danger"
+            type="button"
+            [disabled]="busy()"
+            (click)="confirm('reset')"
+          >
+            Reset Points Balance
+          </button>
+          <span>Reset part-time balances to zero. This cannot be undone.</span>
         </div>
-      </div>
-    </div>
-  </div>
-} @else {
-  <div class="px-4 py-6 md:px-6 md:py-8">
-    <div class="max-w-5xl mx-auto space-y-6">
-      <!-- Page Header Skeleton -->
-      <div class="flex items-center gap-4">
-        <app-skeleton width="w-12" height="h-12" rounded="lg" />
-        <div class="space-y-2">
-          <app-skeleton width="w-40" height="h-6" />
-          <app-skeleton width="w-24" height="h-4" />
-        </div>
-      </div>
-
-      <!-- Tabs Skeleton -->
-      <div class="flex gap-2">
-        <app-skeleton width="w-20" height="h-10" rounded="lg" />
-        <app-skeleton width="w-20" height="h-10" rounded="lg" />
-        <app-skeleton width="w-20" height="h-10" rounded="lg" />
-      </div>
-
-      <!-- Mobile Card Skeleton -->
-      <div class="md:hidden space-y-3">
-        <!-- Search skeleton -->
-        <app-skeleton width="w-full" height="h-12" rounded="lg" />
-        <app-card-skeleton [count]="5" [showAvatar]="true" />
-      </div>
-
-      <!-- Desktop Table Skeleton -->
-      <div
-        class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-md overflow-hidden"
-      >
-        <!-- Search bar skeleton -->
-        <div class="p-4 border-b border-neutral-200 dark:border-neutral-700">
-          <app-skeleton width="w-64" height="h-9" rounded="lg" />
-        </div>
-        <app-table-skeleton [rows]="5" [columns]="2" [showAvatar]="true" />
-      </div>
-    </div>
-  </div>
+        @if (busy()) {
+          <p role="status">Processing request…</p>
+        }
+      </section>
+      <app-confirm-box
+        [message]="message()"
+        [outputKey]="action()"
+        [(isOpen)]="confirming"
+        (confirmed)="runAction()"
+      />
+    }
+  </main>
 }
-
-<app-confirm-box
-  [message]="modalMessage()"
-  [outputKey]="outputKey()"
-  [(isOpen)]="modalOpen"
-  (confirmed)="handleConfirmEvent($event)"
-></app-confirm-box>

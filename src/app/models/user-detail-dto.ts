@@ -4,7 +4,7 @@ export default interface UserDetailDto {
   firstname: string;
   lastname: string;
   points: number;
-  manager: string;
+  revision?: number;
   role: string;
   fullTime: boolean;
 }

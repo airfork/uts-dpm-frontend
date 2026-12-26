@@ -1,3 +1,4 @@
+import { reassignDriver } from './fixtures/roster';
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { API_URL, test, expect, control, facts, mailbox } from './fixtures/paired';
@@ -221,18 +222,6 @@ test('a conflicting decision from another tab is recovered explicitly after a lo
   await expect(receipt).toContainText('Approved');
   expect(await facts()).toEqual({ events: 0, effects: 1, accepted: 1 });
 });
-
-async function reassignDriver(page: Page) {
-  const login = await page.request.post(API_URL + '/auth/login', {
-    data: { username: accounts.ADMIN.email, password: 'testAccount' },
-  });
-  expect(login.ok()).toBe(true);
-  const response = await page.request.patch(API_URL + '/users/8', {
-    headers: { Authorization: 'Bearer ' + (await login.json()).token },
-    data: { manager: 'Robin Patel' },
-  });
-  expect(response.ok()).toBe(true);
-}
 
 test('Forward cannot reopen private review details after reassignment', async ({ page }) => {
   await loginAsManager(page);

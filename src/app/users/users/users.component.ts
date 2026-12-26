@@ -5,6 +5,7 @@ import { NavbarComponent } from '../../ui/navbar/navbar.component';
 @Component({
   selector: 'app-users',
   templateUrl: './users.component.html',
+  styleUrl: '../../shared/task-container.css',
   imports: [RouterOutlet, NavbarComponent],
 })
 export class UsersComponent {}

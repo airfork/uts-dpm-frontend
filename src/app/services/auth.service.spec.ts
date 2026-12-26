@@ -95,6 +95,11 @@ describe('AuthService and authenticated requests', () => {
       '/dpm?tab=edit',
       '/?record=1',
       '/?dpm=12',
+      '/drivers',
+      '/drivers/8?dpm=2',
+      '/users/8?dpm=2',
+      '/users/8?tab=dpms&dpm=2',
+      '/users/4/reassign?only=8',
       '/users/8?tab=dpms',
       '/approvals?dpm=22',
     ]) {
@@ -112,6 +117,10 @@ describe('AuthService and authenticated requests', () => {
       '/access#token=abc',
       '//outside.org',
       '/users/1?tab=secret',
+      '/drivers?search=private',
+      '/drivers/8?dpm=2&dpm=3',
+      '/users/4/reassign?only=0',
+      '/users/4/reassign?only=8&role=Driver',
       '/approvals?dpm=4&notes=secret',
       '/?dpm=1#secret',
       '/login',
@@ -267,6 +276,21 @@ describe('AuthService and authenticated requests', () => {
       expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('original');
     });
   }
+
+  it('discards private roster context when the same account changes scope', () => {
+    login({ ...account, role: 'ADMIN' });
+    for (const task of ['directory', 'staffHistory', 'transfer'] as const) {
+      auth.rememberTask(task, 2, { search: 'private' }, false);
+      expect(auth.taskState(task)).toEqual({ search: 'private' });
+    }
+    auth.interrupt(401);
+    login({ ...account, role: 'MANAGER' });
+    expect(auth.taskState('directory')).toBeUndefined();
+    expect(auth.taskState('staffHistory')).toBeUndefined();
+    expect(auth.taskState('transfer')).toBeUndefined();
+    login({ ...account, role: 'ADMIN' });
+    expect(auth.taskState('transfer')).toBeUndefined();
+  });
 
   it('warns about edits, rejects stale writers and forgets revoked work', () => {
     login();

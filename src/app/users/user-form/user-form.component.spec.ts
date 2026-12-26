@@ -26,15 +26,29 @@ describe('UserFormComponent', () => {
     role: 'Driver',
     manager: 'Manager Smith',
     fullTime: true,
-    managers: ['Manager Smith', 'Manager Jones'],
+    managerId: 15,
+    revision: 4,
+    reportCount: 0,
   };
 
-  const mockManagers = ['Manager Smith', 'Manager Jones', 'Manager Wilson'];
+  const account = {
+    role: 'Manager',
+    pending: 0,
+    points: 0,
+    managerId: 15,
+    assignedToMe: false,
+    fullTime: false,
+  };
+
+  const people = [
+    { ...account, id: 15, name: 'Sam Lee', distinguishingLabel: 'North', eligible: true },
+    { ...account, id: 16, name: 'Sam Lee', distinguishingLabel: 'South', eligible: true },
+    { ...account, id: 17, name: 'Sam Lee', distinguishingLabel: 'East', eligible: false },
+  ];
 
   beforeEach(async () => {
     userServiceSpy = jasmine.createSpyObj('UserService', [
       'orderRoles',
-      'orderManagers',
       'updateUser',
       'createUser',
     ]);
@@ -45,7 +59,6 @@ describe('UserFormComponent', () => {
       'Manager',
       'Supervisor',
     ]);
-    userServiceSpy.orderManagers.and.returnValue(mockManagers);
     userServiceSpy.updateUser.and.returnValue(of(void 0));
     userServiceSpy.createUser.and.returnValue(of(void 0));
 
@@ -80,7 +93,7 @@ describe('UserFormComponent', () => {
       fixture = TestBed.createComponent(UserFormComponent);
       component = fixture.componentInstance;
       component.layout = 'create';
-      component.managers = mockManagers;
+      fixture.componentRef.setInput('managers', people);
       fixture.detectChanges();
     });
 
@@ -97,9 +110,74 @@ describe('UserFormComponent', () => {
       expect(component.roles().length).toBe(5);
     });
 
-    it('should set manager and role defaults', () => {
-      expect(component.userFormGroup.get('manager')?.value).toBe('Manager Smith');
+    it('requires an explicit manager identity even on Enter', () => {
+      component.userFormGroup.patchValue({
+        email: 'new@example.org',
+        firstname: 'River',
+        lastname: 'Lee',
+      });
+      fixture.componentRef.setInput('managers', people);
+      fixture.detectChanges();
+      component.onSubmit();
+      expect(userServiceSpy.createUser).not.toHaveBeenCalled();
+      expect(component.userFormGroup.get('managerId')?.value).toBeNull();
+      expect(component.email?.value).toBe('new@example.org');
       expect(component.userFormGroup.get('role')?.value).toBe('Driver');
+    });
+
+    it('distinguishes matching names and sends only the chosen eligible ID, then clears it', () => {
+      fixture.componentRef.setInput('managers', people);
+      fixture.detectChanges();
+      component.userFormGroup.patchValue({
+        email: 'new@example.org',
+        firstname: 'River',
+        lastname: 'Lee',
+      });
+      fixture.nativeElement.querySelector('#manager-select').click();
+      fixture.detectChanges();
+      const options = fixture.nativeElement.querySelectorAll('[role=option]');
+      expect(options.length).toBe(2);
+      expect(options[1].textContent).toContain('South');
+      options[1].click();
+      component.onSubmit();
+      expect(userServiceSpy.createUser.calls.first().args[0]).toEqual(
+        jasmine.objectContaining({ managerId: 16 })
+      );
+      expect(userServiceSpy.createUser.calls.first().args[0]).not.toEqual(
+        jasmine.objectContaining({ manager: jasmine.anything() })
+      );
+      expect(component.userFormGroup.get('managerId')?.value).toBeNull();
+    });
+
+    it('retains a draft and clears an invalidated manager on roster refresh', () => {
+      fixture.componentRef.setInput('managers', people);
+      fixture.detectChanges();
+      component.userFormGroup.patchValue({
+        email: 'new@example.org',
+        firstname: 'New',
+        lastname: 'User',
+      });
+      component.userFormGroup.get('managerId')?.setValue(15);
+      fixture.componentRef.setInput('managers', [...people].reverse());
+      fixture.detectChanges();
+      expect(component.userFormGroup.get('managerId')?.value).toBe(15);
+      fixture.componentRef.setInput('managers', people.slice(1));
+      fixture.detectChanges();
+      expect(component.email?.value).toBe('new@example.org');
+      expect(component.userFormGroup.get('managerId')?.value).toBeNull();
+      expect(component.isButtonDisabled()).toBeTrue();
+    });
+
+    it('describes an invalid email beside the field', () => {
+      const email = fixture.nativeElement.querySelector('#userEmail');
+      email.value = 'wrong';
+      email.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(email.getAttribute('aria-invalid')).toBe('true');
+      expect(
+        fixture.nativeElement.querySelector('#' + email.getAttribute('aria-describedby'))
+          .textContent
+      ).toContain('valid email');
     });
 
     it('should have waiting signal as false initially', () => {
@@ -136,10 +214,19 @@ describe('UserFormComponent', () => {
           email: 'new@example.com',
           firstname: 'New',
           lastname: 'User',
-          manager: 'Manager Smith',
+          managerId: 15,
           role: 'Driver',
           fullTime: true,
         });
+      });
+
+      it('requires nonblank first and last names to create an account', () => {
+        component.userFormGroup.patchValue({ firstname: '  ', lastname: '\t' });
+        component.userFormGroup.markAllAsTouched();
+        expect(component.getFirstnameValidationMessages()).toContain('required');
+        expect(component.getLastnameValidationMessages()).toContain('required');
+        component.onSubmit();
+        expect(userServiceSpy.createUser).not.toHaveBeenCalled();
       });
 
       it('queues one invitation even when create is activated twice', () => {
@@ -160,7 +247,7 @@ describe('UserFormComponent', () => {
           email: 'new@example.com',
           firstname: 'New',
           lastname: 'User',
-          manager: 'Manager Smith',
+          managerId: 15,
           role: 'Driver',
           fullTime: true,
         });
@@ -194,6 +281,33 @@ describe('UserFormComponent', () => {
         );
       });
 
+      it('clears the roster on a lost admin session during creation', () => {
+        const lost = jasmine.createSpy('access lost');
+        component.accessLost.subscribe(lost);
+        userServiceSpy.createUser.and.returnValue(
+          throwError(() => new HttpErrorResponse({ status: 403 }))
+        );
+        component.onSubmit();
+        expect(lost).toHaveBeenCalledTimes(1);
+        expect(notificationServiceSpy.showSuccess).not.toHaveBeenCalled();
+      });
+
+      it('withdraws a rejected manager choice, keeps the account draft and requires a new selection', () => {
+        const refresh = jasmine.createSpy('refresh managers');
+        component.refreshManagers.subscribe(refresh);
+        userServiceSpy.createUser.and.returnValue(
+          throwError(() => new HttpErrorResponse({ status: 400 }))
+        );
+        component.onSubmit();
+        fixture.detectChanges();
+        expect(component.email?.value).toBe('new@example.com');
+        expect(component.userFormGroup.controls.managerId.value).toBeNull();
+        expect(component.isButtonDisabled()).toBeTrue();
+        expect(fixture.nativeElement.textContent).toContain('Choose a manager again');
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(notificationServiceSpy.showSuccess).not.toHaveBeenCalled();
+      });
+
       it('should show generic error for other failures', () => {
         const error = new HttpErrorResponse({
           status: 500,
@@ -220,7 +334,7 @@ describe('UserFormComponent', () => {
           email: 'test@example.com',
           firstname: 'Test',
           lastname: 'User',
-          manager: 'Manager Smith',
+          managerId: 15,
           role: 'Driver',
           fullTime: true,
         });
@@ -249,13 +363,6 @@ describe('UserFormComponent', () => {
 
     it('should initialize roles with user current role first', () => {
       expect(userServiceSpy.orderRoles).toHaveBeenCalledWith('Driver');
-    });
-
-    it('should order managers with user current manager first', () => {
-      expect(userServiceSpy.orderManagers).toHaveBeenCalledWith(
-        'Manager Smith',
-        mockUserDetail.managers
-      );
     });
 
     it('should populate form with user data', () => {
@@ -315,6 +422,13 @@ describe('UserFormComponent', () => {
     describe('onSubmit for edit', () => {
       beforeEach(() => {
         component.userFormGroup.patchValue({ firstname: 'Updated' });
+      });
+
+      it('prevents a whitespace-only name from overwriting a profile', () => {
+        component.userFormGroup.patchValue({ firstname: '   ', lastname: '\t ' });
+        component.onSubmit();
+        expect(component.isButtonDisabled()).toBeTrue();
+        expect(userServiceSpy.updateUser).not.toHaveBeenCalled();
       });
 
       it('should call updateUser service', () => {
@@ -441,7 +555,7 @@ describe('UserFormComponent', () => {
       fixture = TestBed.createComponent(UserFormComponent);
       component = fixture.componentInstance;
       component.layout = 'create';
-      component.managers = mockManagers;
+      fixture.componentRef.setInput('managers', people);
       fixture.detectChanges();
     });
 
@@ -524,7 +638,7 @@ describe('UserFormComponent', () => {
       fixture = TestBed.createComponent(UserFormComponent);
       component = fixture.componentInstance;
       component.layout = 'create';
-      component.managers = mockManagers;
+      fixture.componentRef.setInput('managers', people);
       fixture.detectChanges();
     });
 
@@ -547,45 +661,12 @@ describe('UserFormComponent', () => {
     });
   });
 
-  describe('getInputBorderClass', () => {
-    beforeEach(() => {
-      fixture = TestBed.createComponent(UserFormComponent);
-      component = fixture.componentInstance;
-      component.layout = 'edit';
-      component.userInfo = { user: mockUserDetail, id: '1' };
-      fixture.detectChanges();
-    });
-
-    it('should return default class for null control', () => {
-      const result = component.getInputBorderClass(null);
-      expect(result).toContain('border-neutral-200');
-    });
-
-    it('should return error class when control has errors', () => {
-      component.email?.setValue('invalid');
-      component.email?.markAsTouched();
-      const result = component.getInputBorderClass(component.email, 'email');
-      expect(result).toContain('border-error-500');
-    });
-
-    it('should return success class when control is valid and changed', () => {
-      component.email?.setValue('changed@example.com');
-      const result = component.getInputBorderClass(component.email, 'email');
-      expect(result).toContain('border-success-500');
-    });
-
-    it('should return default class when control is valid but unchanged', () => {
-      const result = component.getInputBorderClass(component.email, 'email');
-      expect(result).toContain('border-neutral-200');
-    });
-  });
-
   describe('getters', () => {
     beforeEach(() => {
       fixture = TestBed.createComponent(UserFormComponent);
       component = fixture.componentInstance;
       component.layout = 'create';
-      component.managers = mockManagers;
+      fixture.componentRef.setInput('managers', people);
       fixture.detectChanges();
     });
 

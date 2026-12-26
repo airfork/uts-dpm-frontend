@@ -74,7 +74,7 @@ describe('NavbarComponent', () => {
   for (const [current, labels] of Object.entries({
     DRIVER: ['My DPMs'],
     SUPERVISOR: staff,
-    MANAGER: review,
+    MANAGER: [...staff, 'Approvals', 'My Drivers', 'Exports'],
     ADMIN: [...review, 'Administration'],
     ANALYST: [...staff, 'Exports'],
   })) {

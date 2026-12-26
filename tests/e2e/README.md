@@ -26,7 +26,8 @@ Use `import { test, expect } from './fixtures/paired'` for connected specs. Use 
 ## Test Structure
 
 - **`login.spec.ts`** - Sign-in, return destinations and the legacy required password change
-- **`administration.spec.ts`** - Invitation and recovery mail, exact expiry, link reuse, account switching, revocation and overlapping address edits. The fixture requires schema 3 and seed 3. The local `advance-hour` command advances service time without waiting or changing browser time.
+- **`administration.spec.ts`** - Invitation and recovery mail, exact expiry, link reuse, account switching, revocation and overlapping address edits. The fixture requires schema 4 and seed 4. The local `advance-hour` command advances service time without waiting or changing browser time.
+- **`roster.spec.ts`** - Manager history and reassignment, former admin access, explicit manager selection, lost replies, competing edits and demotion with self-assignment
 - **`navigation.spec.ts`** - Routing and access control tests
 - **`dpm-creation.spec.ts`** - ID selection, duplicate warnings, editor navigation and draft recovery
 - **`decision-recovery.spec.ts`** - Lost replies, restart, competing tabs, review and mailbox deep links

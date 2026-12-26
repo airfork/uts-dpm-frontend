@@ -67,6 +67,7 @@
           <div class="notes-label">Notes</div>
         }
         <p>{{ row.notes || 'No notes.' }}</p>
+        <ng-container [ngTemplateOutlet]="detailActions()" />
       }
     </div>
   }
@@ -80,7 +81,7 @@
         class="control page-size"
         aria-label="Rows per page"
         [value]="desktopSize()"
-        (change)="desktopSize.set(+sizeControl.value)"
+        (change)="resize(+sizeControl.value)"
       >
         <option value="10">10 rows</option>
         <option value="25">25 rows</option>

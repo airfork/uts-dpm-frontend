@@ -13,7 +13,7 @@ import UserData, { Session } from '../models/user-data';
 
 const BASE_URL = environment.baseUrl + '/auth';
 
-type Task = 'entry' | 'review';
+type Task = 'entry' | 'review' | 'directory' | 'staffHistory' | 'transfer';
 
 export interface DpmDraft {
   recipientId?: number | null;
@@ -46,7 +46,7 @@ export class AuthService {
   private pending?: ReturnIntent;
   private active?: ReturnIntent;
   private savedDraft?: DpmDraft;
-  private tasks = new Map<Task, { value: unknown; dirty: boolean }>();
+  private tasks = new Map<Task, { value: unknown; dirty: boolean; role: UserData['role'] }>();
   private timer?: number;
   private token = localStorage.getItem('token');
   private epoch = 0;
@@ -111,7 +111,7 @@ export class AuthService {
   rememberTask(task: Task, accountId: number, value: unknown, dirty: boolean) {
     if (!this.canRestore(task, accountId)) return;
     if (value == null) this.tasks.delete(task);
-    else this.tasks.set(task, { value, dirty });
+    else this.tasks.set(task, { value, dirty, role: this.userData.role });
   }
 
   taskState<T>(task: Task): T | undefined {
@@ -219,8 +219,10 @@ export class AuthService {
           }
           if (session.changeRequired) bindReturn(session.accountId);
           if (!access.entry.includes(session.role)) this.savedDraft = undefined;
-          for (const task of this.tasks.keys()) {
-            if (!access[task].includes(session.role)) this.tasks.delete(task);
+          for (const [task, saved] of this.tasks) {
+            const scopeChanged =
+              (task === 'directory' || task === 'staffHistory') && saved.role !== session.role;
+            if (scopeChanged || !access[task].includes(session.role)) this.tasks.delete(task);
           }
           if (
             this.userData.role !== session.role ||

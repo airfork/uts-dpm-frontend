@@ -64,10 +64,14 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci --legacy-peer-deps
-      - run: npm run build:prod
+      - run: npm run build:prod -- --stats-json
+      - name: Check production bundle for development previews and missing icons
+        run: node tests/check-gallery-build.cjs
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: dist/
+          path: |
+            dist/
+            !dist/uts-dpm/stats.json
           retention-days: 7

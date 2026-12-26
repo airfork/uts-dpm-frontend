@@ -27,7 +27,7 @@ UTS DPM is a Driver Performance Management system that tracks individual driver 
 
 ### Deployment
 - **Frontend Hosting:** Firebase Hosting
-- **CI/CD:** GitHub Actions
+- **CI:** GitHub Actions. [Publication is on hold](#firebase-hosting-release-hold).
 
 ## Key Concepts
 
@@ -126,9 +126,10 @@ src/
 
    Navigate to `http://localhost:4200/`
 
-5. **Build for production**
+5. **Build and check the production bundle locally**
    ```bash
-   npm run build:prod
+   npm run build:prod -- --stats-json
+   node tests/check-gallery-build.cjs
    ```
 
    Build artifacts will be in `dist/uts-dpm/`
@@ -157,12 +158,8 @@ npm run lint:fix       # Fix ESLint errors
 
 ### Git Workflow
 
-1. Create a feature branch from `main`
-2. Make your changes
-3. Commit with descriptive messages
-4. Push and create a Pull Request
-5. PR is auto-deployed to Firebase preview environment (when enabled)
-6. After approval, merge to `main` for production deployment
+Work on a feature branch, run the local checks and commit with descriptive messages.
+Keep the redesign out of pull requests and off `main` while the [release hold](#firebase-hosting-release-hold) applies.
 
 ## Architecture
 
@@ -199,34 +196,20 @@ This app uses Angular 21's **standalone components** (no NgModules):
 
 ## Deployment
 
-### Firebase Hosting
+### Firebase Hosting release hold
 
-The app is automatically deployed to Firebase Hosting:
+**HOLD.** Do not open a redesign PR, merge, publish a preview or deploy manually.
+The [release checklist](docs/release/milestone-7.md) requires coordinated frontend and backend approval.
 
-- **Production:** Push to `main` branch triggers deployment
-- **Preview:** Pull requests can create preview deployments (currently disabled due to staging environment costs)
+The previous workflows could publish a live site on pushes to `main` and a preview on
+same-repository pull requests targeting any branch. This candidate removes both publishers.
+That change leaves other branches, queued or prior runs and existing previews untouched.
+Before lifting the hold, independently verify that publication from `main` and other
+release paths is frozen and account for outstanding runs and previews.
 
-### Deployment Process
-
-1. GitHub Actions workflow triggers on push to `main`
-2. Installs dependencies with `npm ci --legacy-peer-deps`
-3. Builds production bundle with `npm run build:prod`
-4. Deploys to Firebase Hosting
-5. Site is live at your configured Firebase domain
-
-### Manual Deployment
-
-```bash
-# Install Firebase CLI
-npm install -g firebase-tools
-
-# Login to Firebase
-firebase login
-
-# Deploy
-npm run build:prod
-firebase deploy --only hosting
-```
+In this candidate, CI still runs on pushes to `main` and pull requests targeting `main`.
+It builds with stats, checks that development previews are excluded and verifies app icons
+before uploading the `dist` artifact to GitHub Actions. The upload does not publish a site.
 
 ## Testing
 

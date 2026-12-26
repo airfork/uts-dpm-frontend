@@ -62,10 +62,15 @@ describe('UserFormComponent', () => {
     userServiceSpy.updateUser.and.returnValue(of(void 0));
     userServiceSpy.createUser.and.returnValue(of(void 0));
 
-    authServiceSpy = jasmine.createSpyObj('AuthService', [], {
+    let saved: unknown;
+    authServiceSpy = jasmine.createSpyObj('AuthService', ['taskState', 'rememberTask'], {
       userData: { accountId: 77, username: 'admin@example.com', token: '', role: '', exp: 0 },
     });
 
+    authServiceSpy.rememberTask.and.callFake((_, _owner, value) => {
+      saved = value;
+    });
+    authServiceSpy.taskState.and.callFake(<T>() => saved as T | undefined);
     notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
       'showSuccess',
       'showError',
@@ -166,6 +171,32 @@ describe('UserFormComponent', () => {
       expect(component.email?.value).toBe('new@example.org');
       expect(component.userFormGroup.get('managerId')?.value).toBeNull();
       expect(component.isButtonDisabled()).toBeTrue();
+    });
+
+    it('restores an eligible manager by ID and never retries an interrupted create', () => {
+      const pending = new Subject<void>();
+      userServiceSpy.createUser.and.returnValue(pending);
+      component.userFormGroup.patchValue({
+        firstname: 'River',
+        lastname: 'Lee',
+        email: 'new@example.org',
+        managerId: 16,
+        fullTime: true,
+        role: 'Supervisor',
+      });
+      component.onSubmit();
+      fixture.destroy();
+      fixture = TestBed.createComponent(UserFormComponent);
+      component = fixture.componentInstance;
+      component.layout = 'create';
+      fixture.componentRef.setInput('managers', [...people].reverse());
+      fixture.detectChanges();
+      expect(component.userFormGroup.value.managerId).toBe(16);
+      expect(component.userFormGroup.value.role).toBe('Supervisor');
+      expect(component.waiting()).toBeFalse();
+      expect(userServiceSpy.createUser).toHaveBeenCalledTimes(1);
+      component.resetForm();
+      expect(authServiceSpy.taskState('admin')).toBeFalsy();
     });
 
     it('describes an invalid email beside the field', () => {
@@ -355,6 +386,54 @@ describe('UserFormComponent', () => {
     it('should create', () => {
       expect(component).toBeTruthy();
     });
+
+    function reopen(id: string, user = mockUserDetail) {
+      fixture.destroy();
+      fixture = TestBed.createComponent(UserFormComponent);
+      component = fixture.componentInstance;
+      component.userInfo = { user, id };
+      fixture.detectChanges();
+    }
+
+    it('recovers only the selected account edits and forgets them after save or reset', () => {
+      component.userFormGroup.patchValue({ firstname: 'Unsaved', email: 'next@example.org' });
+      reopen('2');
+      expect(component.firstname?.value).toBe('John');
+      component.lastname?.setValue('Another draft');
+      reopen('1');
+      expect(component.firstname?.value).toBe('Unsaved');
+      expect(userServiceSpy.updateUser).not.toHaveBeenCalled();
+      component.onSubmit();
+      expect(userServiceSpy.updateUser).toHaveBeenCalledOnceWith(
+        { firstname: 'Unsaved', email: 'next@example.org', addressRevision: 0 },
+        '1'
+      );
+      reopen('1');
+      expect(component.firstname?.value).toBe('John');
+      reopen('2');
+      expect(component.lastname?.value).toBe('Another draft');
+      component.resetForm();
+      reopen('2');
+      expect(component.lastname?.value).toBe('Doe');
+    });
+
+    it('does not restore against an unversioned profile', () => {
+      const malformed = { ...mockUserDetail, revision: Infinity, addressRevision: Infinity };
+      reopen('1', malformed);
+      component.email?.setValue('unsaved@example.org');
+      reopen('1', malformed);
+      expect(component.email?.value).toBe('john@example.com');
+    });
+
+    for (const change of [{ revision: 5 }, { addressRevision: 1 }]) {
+      it('does not rebase interrupted edits after a change to ' + Object.keys(change)[0], () => {
+        component.email?.setValue('unsaved@example.org');
+        reopen('1', { ...mockUserDetail, ...change });
+        expect(component.email?.value).toBe('john@example.com');
+        expect(component.isButtonDisabled()).toBeTrue();
+        expect(fixture.nativeElement.textContent).toContain('profile changed');
+      });
+    }
 
     it('should load user data', () => {
       expect(component.user()).toEqual(mockUserDetail);

@@ -64,7 +64,11 @@ describe('Users and My Drivers directory', () => {
     role.set('ADMIN');
     saved = undefined;
     interrupt = jasmine.createSpy();
-    rememberTask = jasmine.createSpy().and.callFake((_task, _owner, value) => (saved = value));
+    let drafts: unknown;
+    rememberTask = jasmine.createSpy().and.callFake((task, _owner, value) => {
+      if (task === 'admin') drafts = value;
+      else saved = value;
+    });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -77,7 +81,7 @@ describe('Users and My Drivers directory', () => {
             get userData() {
               return { accountId: 1, role: role() };
             },
-            taskState: () => saved,
+            taskState: (task: string) => (task === 'admin' ? drafts : saved),
             rememberTask,
             interrupt,
           },
@@ -274,6 +278,26 @@ describe('Users and My Drivers directory', () => {
     role.set('DRIVER');
     fixture.detectChanges();
     expect(root.querySelector('main')).toBeNull();
+  });
+
+  it('offers a create draft after a fresh roster and rechecks the selected manager', () => {
+    mount();
+    button('Create').click();
+    refresh();
+    const form = () =>
+      fixture.debugElement.query(By.directive(UserFormComponent)).componentInstance;
+    form().userFormGroup.patchValue({ firstname: 'Unsaved', managerId: 1, fullTime: true });
+    fixture.destroy();
+    mount();
+    button('Resume creating user').click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-user-form')).toBeNull();
+    refresh(people.map((row) => ({ ...row, eligible: row.id === 2 })));
+    expect(form().firstname.value).toBe('Unsaved');
+    expect(form().userFormGroup.value.fullTime).toBeTrue();
+    expect(form().userFormGroup.value.managerId).toBeNull();
+    expect(form().isButtonDisabled()).toBeTrue();
+    expect(root.textContent).toContain('Choose a manager again');
   });
 
   it('retains the creation choices during refresh and discards them on access loss', () => {

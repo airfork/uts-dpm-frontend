@@ -20,7 +20,7 @@ import { UserService } from '../../services/user.service';
 import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
 import { NoticeComponent } from '../../ui/notice/notice.component';
 import { ListTab } from '../shared/tab.types';
-import { UserFormComponent } from '../user-form/user-form.component';
+import { AdminDrafts, UserFormComponent } from '../user-form/user-form.component';
 
 const emptyFilters = { search: '', assigned: false, managerId: 0, role: '' };
 
@@ -139,10 +139,14 @@ export class UsersListComponent {
     return row.distinguishingLabel ? row.name + ' · ' + row.distinguishingLabel : row.name;
   }
 
+  protected hasCreationDraft() {
+    return this.admin && !!this.auth.taskState<AdminDrafts>('admin')?.['create'];
+  }
+
   protected activate(tab: ListTab) {
     if (tab === this.tab()) return;
     this.tab.set(tab);
-    if (tab === 'create') this.creating.set(true);
+    if (tab === 'create' && !this.hasCreationDraft()) this.creating.set(true);
     this.refresh();
   }
 
@@ -193,6 +197,7 @@ export class UsersListComponent {
             return;
           }
           this.rows.set(this.admin ? rows : rows.filter((row) => row.assignedToMe));
+          if (this.tab() === 'create') this.creating.set(true);
           const id = this.anchor();
           if (id !== null && !this.filtered().some((row) => row.id === id)) {
             this.missing.set(true);

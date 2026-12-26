@@ -310,7 +310,7 @@ describe('AuthService and authenticated requests', () => {
     });
   }
 
-  for (const task of ['catalog', 'autogen'] as const) {
+  for (const task of ['catalog', 'autogen', 'admin'] as const) {
     it('recovers ' + task + ' edits only for the same authorized account', () => {
       const admin = { ...account, role: 'ADMIN' };
       login(admin);
@@ -363,18 +363,27 @@ describe('AuthService and authenticated requests', () => {
 
   it('discards private roster context when the same account changes scope', () => {
     login({ ...account, role: 'ADMIN' });
-    for (const task of ['directory', 'staffHistory', 'transfer', 'balance', 'adminJobs'] as const) {
+    for (const task of [
+      'directory',
+      'staffHistory',
+      'transfer',
+      'balance',
+      'adminJobs',
+      'admin',
+    ] as const) {
       auth.rememberTask(task, 2, { search: 'private' }, false);
       expect(auth.taskState(task)).toEqual({ search: 'private' });
     }
     auth.interrupt(401);
     login({ ...account, role: 'MANAGER' });
+    expect(auth.taskState('admin')).toBeUndefined();
     expect(auth.taskState('directory')).toBeUndefined();
     expect(auth.taskState('staffHistory')).toBeUndefined();
     expect(auth.taskState('transfer')).toBeUndefined();
     expect(auth.taskState('balance')).toBeUndefined();
     expect(auth.taskState('adminJobs')).toBeUndefined();
     login({ ...account, role: 'ADMIN' });
+    expect(auth.taskState('admin')).toBeUndefined();
     expect(auth.taskState('transfer')).toBeUndefined();
     expect(auth.taskState('balance')).toBeUndefined();
     expect(auth.taskState('adminJobs')).toBeUndefined();

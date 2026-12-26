@@ -265,3 +265,32 @@ test('retained manager read access cannot keep a former admin profile open', asy
   await page.goto('/drivers/4');
   await expect(page.locator('app-staff-history h1')).toContainText('Morgan Brooks');
 });
+
+test('an expired admin session keeps a new user draft private to the same account', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await loginAsAdmin(page);
+  await page.goto('/users');
+  await button(page, 'Create').click();
+  const email = page.locator('#userEmail');
+  await email.fill('unsent@example.invalid');
+  await page.locator('#firstname').fill('Casey');
+  await page.locator('#manager-select').fill('Morgan Brooks');
+  await page.getByRole('option', { name: /Morgan Brooks/ }).click();
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    'unsent@example.invalid'
+  );
+  await page.clock.fastForward(9 * 3600 * 1000);
+  await expect(page).toHaveURL('/login');
+  await expect(email).toHaveCount(0);
+  await page.clock.setSystemTime(new Date());
+  await signIn(page, 'test@account.com');
+  await expect(page).toHaveURL('/users');
+  await button(page, 'Create').click();
+  await expect(email).toHaveValue('unsent@example.invalid');
+  await expect(page.locator('#firstname')).toHaveValue('Casey');
+  await page.locator('#lastname').fill('Grant');
+  await expect(page.locator('#submitButton')).toBeEnabled();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

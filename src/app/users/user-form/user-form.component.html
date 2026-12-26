@@ -1,4 +1,7 @@
 <form class="stack" [formGroup]="userFormGroup" (ngSubmit)="onSubmit()">
+  @if (recovery()) {
+    <p role="status">{{ recovery() }}</p>
+  }
   <div class="fields">
     <div class="field">
       <label for="userEmail">Email</label>
@@ -139,16 +142,16 @@
     >
       {{ waiting() ? 'Saving…' : layout === 'edit' ? 'Update' : 'Create' }}
     </app-button>
-    @if (layout === 'edit') {
-      <app-button
-        type="button"
-        variant="ghost"
-        [uts]="true"
-        [disabled]="(!hasFormChanged() && !reviewChanges() && !conflict()) || waiting()"
-        (click)="resetForm()"
-      >
-        Reset
-      </app-button>
-    }
+    <app-button
+      type="button"
+      variant="ghost"
+      [uts]="true"
+      [disabled]="
+        waiting() || (layout === 'edit' && !hasFormChanged() && !reviewChanges() && !conflict())
+      "
+      (click)="resetForm()"
+    >
+      Reset
+    </app-button>
   </div>
 </form>

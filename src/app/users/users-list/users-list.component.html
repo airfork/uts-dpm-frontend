@@ -105,6 +105,11 @@
     } @else if (loading()) {
       <p role="status" class="muted">Loading directory…</p>
     } @else if (tab() === 'search') {
+      @if (hasCreationDraft()) {
+        <button class="action outline" type="button" (click)="activate('create')">
+          Resume creating user
+        </button>
+      }
       <section aria-label="Directory results">
         @if (missing()) {
           <app-notice message="That person is no longer in these results." />

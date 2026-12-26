@@ -19,6 +19,7 @@ type Task =
   | 'catalog'
   | 'autogen'
   | 'review'
+  | 'admin'
   | 'directory'
   | 'staffHistory'
   | 'transfer'

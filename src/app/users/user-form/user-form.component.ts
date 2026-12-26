@@ -43,6 +43,16 @@ function requiredName(control: AbstractControl<string | null>) {
   return control.value?.trim() ? null : { required: true };
 }
 
+// Create and each edited account can have independent unsent fields in this tab.
+export type AdminDrafts = Record<
+  string,
+  {
+    fields: Partial<ReturnType<UserFormComponent['userFormGroup']['getRawValue']>>;
+    revision?: number;
+    addressRevision?: number;
+  }
+>;
+
 @Component({
   selector: 'app-user-form',
   templateUrl: './user-form.component.html',
@@ -57,6 +67,8 @@ export class UserFormComponent implements OnInit, OnChanges {
   readonly reviewChanges = signal(false);
   private userService = inject(UserService);
   private authService = inject(AuthService);
+  private readonly owner = this.authService.userData.accountId;
+  readonly recovery = signal('');
   private notificationService = inject(NotificationService);
   readonly accessLost = output<void>();
   readonly refreshManagers = output<void>();
@@ -100,8 +112,10 @@ export class UserFormComponent implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges) {
     const info = changes['userInfo'];
     if (!info || info.firstChange || this.layout !== 'edit' || !this.userInfo) return;
-    if (this.userId() !== this.userInfo.id || !this.hasFormChanged()) {
+    const switched = this.userId() !== this.userInfo.id;
+    if (switched || !this.hasFormChanged()) {
       this.initEditLayout();
+      if (switched) this.restoreDraft();
       return;
     }
     // Reviewing an access link must leave the draft and its original revisions alone.
@@ -132,6 +146,74 @@ export class UserFormComponent implements OnInit, OnChanges {
     } else {
       this.initEditLayout();
     }
+    this.restoreDraft();
+    this.userFormGroup.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.rememberDraft());
+  }
+
+  private rememberDraft() {
+    const drafts = { ...this.authService.taskState<AdminDrafts>('admin') };
+    const key = this.userId() ?? 'create';
+    if (this.layout === 'create') {
+      const fields = this.userFormGroup.getRawValue();
+      if (
+        fields.email ||
+        fields.firstname ||
+        fields.lastname ||
+        fields.managerId ||
+        fields.fullTime ||
+        fields.role !== 'Driver'
+      )
+        drafts[key] = { fields };
+      else delete drafts[key];
+    } else if (this.hasFormChanged()) {
+      const user = this.user()!;
+      drafts[key] = {
+        fields: this.changedProfileFields(),
+        revision: user.revision,
+        addressRevision: user.addressRevision,
+      };
+    } else delete drafts[key];
+    const dirty = Object.keys(drafts).length > 0;
+    this.authService.rememberTask('admin', this.owner, dirty ? drafts : null, dirty);
+  }
+
+  private restoreDraft() {
+    this.recovery.set('');
+    if (
+      this.owner !== this.authService.userData.accountId ||
+      (this.layout === 'edit' && !this.userId())
+    )
+      return;
+    const saved = this.authService.taskState<AdminDrafts>('admin')?.[this.userId() ?? 'create'];
+    if (!saved) return;
+    const user = this.user();
+    if (
+      user &&
+      (!Number.isSafeInteger(user.revision) ||
+        !Number.isSafeInteger(user.addressRevision) ||
+        user.revision !== saved.revision ||
+        user.addressRevision !== saved.addressRevision)
+    ) {
+      this.recovery.set(
+        'The profile changed. Check the saved details before entering any remaining edits.'
+      );
+      this.rememberDraft();
+      return;
+    }
+    const fields = { ...saved.fields };
+    if (fields.managerId && !this.managerOptions.some((row) => row.id === fields.managerId)) {
+      fields.managerId = null;
+      this.managerRejected.set(true);
+    }
+    this.userFormGroup.patchValue(fields, { emitEvent: false });
+    this.rememberDraft();
+    this.recovery.set(
+      this.layout === 'create'
+        ? 'Restored your new user draft. If you already tried to create this user, check Search before submitting again.'
+        : 'Restored your profile edits. Review them before updating.'
+    );
   }
 
   onSubmit() {
@@ -181,6 +263,12 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   resetForm(): void {
     if (this.layout === 'edit' && this.userInfo) this.initEditLayout();
+    else if (this.layout === 'create') {
+      this.userFormGroup.reset({ role: 'Driver' }, { emitEvent: false });
+      this.managerRejected.set(false);
+    }
+    this.recovery.set('');
+    this.rememberDraft();
   }
 
   getEmailValidationMessages(): string {
@@ -241,7 +329,7 @@ export class UserFormComponent implements OnInit, OnChanges {
       role: user.role,
     };
 
-    this.userFormGroup.reset(initialValues);
+    this.userFormGroup.reset(initialValues, { emitEvent: false });
     this.originalValues = { ...initialValues };
   }
 
@@ -286,12 +374,12 @@ export class UserFormComponent implements OnInit, OnChanges {
     const roles = this.userService.orderRoles(user.role);
     this.roles.set(isReviewer(user.role) ? roles.filter(isReviewer) : roles);
     // Assignment changes always go through the transfer review.
-    this.userFormGroup.controls.managerId.disable();
+    this.userFormGroup.controls.managerId.disable({ emitEvent: false });
 
     if (this.authService.userData.accountId === Number(this.userInfo.id)) {
-      this.userFormGroup.get('role')!.disable();
+      this.userFormGroup.get('role')!.disable({ emitEvent: false });
     } else {
-      this.userFormGroup.get('role')!.enable();
+      this.userFormGroup.get('role')!.enable({ emitEvent: false });
     }
 
     this.setEditFormData();
@@ -319,7 +407,8 @@ export class UserFormComponent implements OnInit, OnChanges {
           // Keep any edits made while waiting for the server.
           const editedDuringSave = this.changedProfileFields(submitted);
           this.originalValues = submitted;
-          this.userFormGroup.reset(submitted);
+          this.recovery.set('');
+          this.userFormGroup.reset(submitted, { emitEvent: false });
           this.userFormGroup.patchValue(editedDuringSave);
           this.profileSaved.emit(userId);
         },
@@ -351,7 +440,7 @@ export class UserFormComponent implements OnInit, OnChanges {
       .subscribe({
         next: () => {
           this.notificationService.showSuccess('User created');
-          this.userFormGroup.reset({ role: 'Driver' });
+          this.resetForm();
           this.profileSaved.emit('');
         },
         error: (error: HttpErrorResponse) => {

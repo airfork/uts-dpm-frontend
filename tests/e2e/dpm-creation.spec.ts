@@ -47,6 +47,7 @@ test('directory gives both names distinct IDs, clear and undo restore the chosen
   page,
 }) => {
   const response = await page.request.get(API_URL + '/users/names', {
+    maxRedirects: 0,
     headers: await sessionHeaders(page),
   });
   expect(await response.json()).toEqual(
@@ -82,7 +83,7 @@ test('a late directory and late success after navigation cannot re-enable a seco
   const pending = new Promise<void>((r) => (release = r));
   let committed = false;
   await page.route('**/manual/*/execute', async (route) => {
-    const response = await route.fetch({ maxRetries: 0 });
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     committed = (await response.json()).status === 'APPLIED';
     await pending;
     await route.fulfill({ response });

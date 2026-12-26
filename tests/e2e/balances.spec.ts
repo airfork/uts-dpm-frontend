@@ -12,7 +12,10 @@ const record = (page: Page, id: number) =>
   page.locator('app-staff-history .record').filter({ hasText: 'DPM-' + id + ' ·' });
 
 async function read<T>(page: Page, path: string): Promise<T> {
-  const response = await page.request.get(API_URL + path, { headers: await sessionHeaders(page) });
+  const response = await page.request.get(API_URL + path, {
+    maxRedirects: 0,
+    headers: await sessionHeaders(page),
+  });
   expect(response.status()).toBe(200);
   return response.json();
 }
@@ -28,6 +31,7 @@ async function approveElsewhere(page: Page) {
   const headers = await sessionHeaders(page);
   const url = API_URL + '/dpms/decisions/' + randomUUID();
   const registration = await page.request.post(url + '/register', {
+    maxRedirects: 0,
     headers,
     data: {
       eventId: 2,
@@ -40,7 +44,7 @@ async function approveElsewhere(page: Page) {
     },
   });
   expect((await registration.json()).status).toBe('REGISTERED');
-  const result = await page.request.post(url + '/execute', { headers });
+  const result = await page.request.post(url + '/execute', { maxRedirects: 0, headers });
   expect(await result.json()).toMatchObject({ status: 'APPLIED', balanceAfter: 6 });
 }
 
@@ -126,6 +130,7 @@ test('conversion closes pending work, then reversal applies once to today’s ba
   expect(
     (
       await page.request.get(API_URL + '/balances/people/8', {
+        maxRedirects: 0,
         headers: await sessionHeaders(page),
       })
     ).status()
@@ -174,7 +179,7 @@ test('reversal recovery requires another review after lost registration and reco
   const replies: string[] = [];
   await page.route(/\/balances\/[^/]+\/(register|execute)$/, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    const response = await route.fetch({ maxRetries: 0 });
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     const outcome = await response.json();
     replies.push(outcome.status + ':' + outcome.requestId);
     await route.abort('connectionreset');
@@ -247,7 +252,7 @@ test('a second tab recovers the first conversion and waits for a fresh balance a
   await action(page, 'Change employment').click();
   await action(page, 'Confirm full-time').click();
   await expect(action(page, 'Done')).toBeVisible();
-  await other.route('**/api/users/8', (r) =>
+  await other.route('**/api/users/8/profile', (r) =>
     r.request().method() === 'GET' ? r.fulfill({ status: 503, body: '{}' }) : r.fallback()
   );
   await action(other, 'Change employment').click();
@@ -258,7 +263,7 @@ test('a second tab recovers the first conversion and waits for a fresh balance a
   await expect(other.locator('main header')).not.toContainText('Part-time');
   await expect(other.locator('#balance-title')).not.toContainText('+4 pts');
   await expect(action(other, 'Adjust balance')).toHaveCount(0);
-  await other.unroute('**/api/users/8');
+  await other.unroute('**/api/users/8/profile');
   await retry.click();
   await expect(other.locator('main header')).toContainText('Full-time');
   await expect(other.locator('#balance-title')).toContainText('0 pts');

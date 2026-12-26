@@ -107,7 +107,7 @@ describe('UserService', () => {
         expect(user.email).toBe('john@example.com');
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       expect(req.request.method).toBe('GET');
       req.flush(mockUserDetail);
     });
@@ -125,7 +125,7 @@ describe('UserService', () => {
         },
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       req.flush({ message: 'Password change required' }, { status: 303, statusText: 'See Other' });
     });
 
@@ -139,7 +139,7 @@ describe('UserService', () => {
         },
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       req.flush({ message: 'User not found' }, { status: 404, statusText: 'Not Found' });
     });
 
@@ -157,7 +157,7 @@ describe('UserService', () => {
         },
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       req.flush({ message: 'Server error' }, { status: 500, statusText: 'Server Error' });
     });
   });

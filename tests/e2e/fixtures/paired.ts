@@ -1,3 +1,4 @@
+import { inspectInbox } from '../../rehearsal/inbox';
 import { expect, test as base } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -58,7 +59,7 @@ export async function control(
 // unverified listener or race a second worker against the shared seed.
 export const test = base.extend<{ paired: void }>({
   paired: [
-    async ({ context }, use, info) => {
+    async ({ browser, context }, use, info) => {
       expect(info.config.workers).toBe(1);
       const initial = await control('reset');
       expect(initial.mail).toBe(0);
@@ -73,6 +74,9 @@ export const test = base.extend<{ paired: void }>({
         }
       });
       await use();
+      if (info.config.metadata['rehearsal'] && info.status === 'passed') {
+        await inspectInbox(browser, info, await mailbox());
+      }
       expect([...external]).toEqual([]);
     },
     { auto: true, timeout: 100000 },

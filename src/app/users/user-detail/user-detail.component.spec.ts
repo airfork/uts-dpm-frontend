@@ -74,7 +74,7 @@ describe('UserDetailComponent account access', () => {
     fixture = TestBed.createComponent(UserDetailComponent);
     host = fixture.nativeElement;
     fixture.detectChanges();
-    http.expectOne(users + '/12').flush(profile);
+    http.expectOne(users + '/12/profile').flush(profile);
     fixture.detectChanges();
   });
 
@@ -110,7 +110,7 @@ describe('UserDetailComponent account access', () => {
 
   it('requires transfer for a demotion but allows reviewing deletion even with assigned accounts', () => {
     params.next({ id: '7' });
-    http.expectOne(users + '/7').flush({ ...profile, role: 'Manager', reportCount: 1 });
+    http.expectOne(users + '/7/profile').flush({ ...profile, role: 'Manager', reportCount: 1 });
     fixture.detectChanges();
     const role = host.querySelector<HTMLSelectElement>('#role-select')!;
     expect(Array.from(role.options, (option) => option.value)).toEqual(['Manager', 'Admin']);
@@ -127,7 +127,7 @@ describe('UserDetailComponent account access', () => {
 
   it('clears private profile details after access is lost on a recheck', () => {
     button('Resend setup link').click();
-    http.expectOne(users + '/12').flush(null, { status: 403, statusText: 'Forbidden' });
+    http.expectOne(users + '/12/profile').flush(null, { status: 403, statusText: 'Forbidden' });
     fixture.detectChanges();
     expect(host.querySelector('#userEmail')).toBeNull();
     expect(host.textContent).not.toContain(profile.email);
@@ -175,7 +175,7 @@ describe('UserDetailComponent account access', () => {
     expect(host.querySelector('dialog')).toBeNull();
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     fixture.detectChanges();
-    http.expectOne(users + '/12').flush(profile);
+    http.expectOne(users + '/12/profile').flush(profile);
     fixture.detectChanges();
     expect(host.textContent).toContain(profile.email);
     expect(host.querySelector('dialog')).toBeNull();
@@ -195,7 +195,7 @@ describe('UserDetailComponent account access', () => {
   it('allows changing between review roles with the reviewed revision', () => {
     params.next({ id: '7' });
     http
-      .expectOne(users + '/7')
+      .expectOne(users + '/7/profile')
       .flush({ ...profile, role: 'Manager', reportCount: 3, revision: 11 });
     fixture.detectChanges();
     const role = host.querySelector<HTMLSelectElement>('#role-select')!;
@@ -205,7 +205,9 @@ describe('UserDetailComponent account access', () => {
     const patch = http.expectOne({ method: 'PATCH', url: users + '/7' });
     expect(patch.request.body).toEqual({ role: 'Admin', revision: 11 });
     patch.flush(null);
-    http.expectOne(users + '/7').flush({ ...profile, role: 'Admin', reportCount: 3, revision: 12 });
+    http
+      .expectOne(users + '/7/profile')
+      .flush({ ...profile, role: 'Admin', reportCount: 3, revision: 12 });
     fixture.detectChanges();
     expect(role.value).toBe('Admin');
   });
@@ -215,7 +217,7 @@ describe('UserDetailComponent account access', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     fixture.detectChanges();
     expect(host.querySelector('main')?.hidden).toBeTrue();
-    http.expectOne(users + '/12').flush(null, { status: 403, statusText: 'Forbidden' });
+    http.expectOne(users + '/12/profile').flush(null, { status: 403, statusText: 'Forbidden' });
     fixture.detectChanges();
     expect(host.querySelector('#userEmail')).toBeNull();
     expect(host.textContent).not.toContain(profile.email);
@@ -228,7 +230,7 @@ describe('UserDetailComponent account access', () => {
     name.dispatchEvent(new Event('input'));
     spyOnProperty(document, 'hidden', 'get').and.returnValue(false);
     document.dispatchEvent(new Event('visibilitychange'));
-    http.expectOne(users + '/12').flush({ ...changed, reportCount: 5 });
+    http.expectOne(users + '/12/profile').flush({ ...changed, reportCount: 5 });
     fixture.detectChanges();
     expect(host.querySelector('main')?.hidden).toBeFalse();
     expect(host.querySelector<HTMLInputElement>('#firstname')?.value).toBe('Joanna');
@@ -238,7 +240,7 @@ describe('UserDetailComponent account access', () => {
 
   function review() {
     button('Resend setup link').click();
-    http.expectOne(users + '/12').flush(changed);
+    http.expectOne(users + '/12/profile').flush(changed);
     fixture.detectChanges();
   }
 
@@ -248,7 +250,7 @@ describe('UserDetailComponent account access', () => {
     trigger.click();
     trigger.click();
     expect(host.querySelector('dialog')).toBeNull();
-    http.expectOne(users + '/12').flush(changed);
+    http.expectOne(users + '/12/profile').flush(changed);
     fixture.detectChanges();
     const dialog = host.querySelector('dialog')!;
     expect(dialog.textContent).toContain('Send reset link?');
@@ -280,7 +282,7 @@ describe('UserDetailComponent account access', () => {
     const trigger = button('Resend setup link');
     trigger.focus();
     trigger.click();
-    http.expectOne(users + '/12').flush(profile);
+    http.expectOne(users + '/12/profile').flush(profile);
     fixture.detectChanges();
     expect(host.querySelector('dialog')?.textContent).toContain('seven days');
     button('Cancel').click();
@@ -293,7 +295,7 @@ describe('UserDetailComponent account access', () => {
     review();
     button('Queue email').click();
     http.expectOne(users + '/12/access').flush(null, { status: 409, statusText: 'Conflict' });
-    http.expectOne(users + '/12').flush(profile);
+    http.expectOne(users + '/12/profile').flush(profile);
     fixture.detectChanges();
     expect(host.querySelector('dialog')).toBeNull();
     expect(host.querySelector('[role=alert]')?.textContent).toContain('changed');
@@ -315,14 +317,14 @@ describe('UserDetailComponent account access', () => {
 
   it('cancels a pending lookup on account change and clears confirmations on tab change', () => {
     button('Resend setup link').click();
-    const lookup = http.expectOne(users + '/12');
+    const lookup = http.expectOne(users + '/12/profile');
     params.next({ id: '13' });
     expect(lookup.cancelled).toBeTrue();
-    http.expectOne(users + '/13').flush(changed);
+    http.expectOne(users + '/13/profile').flush(changed);
     fixture.detectChanges();
     expect(host.querySelector<HTMLInputElement>('#userEmail')?.value).toBe(changed.email);
     button('Send reset link').click();
-    http.expectOne(users + '/13').flush(changed);
+    http.expectOne(users + '/13/profile').flush(changed);
     fixture.detectChanges();
     expect(host.querySelector('dialog')).toBeTruthy();
     queryParamMap.next(convertToParamMap({ tab: 'info' }));
@@ -335,7 +337,7 @@ describe('UserDetailComponent account access', () => {
     const previousButton = button('Queue email');
     params.next({ id: '22' });
     previousButton.click();
-    http.expectOne(users + '/22').flush(profile);
+    http.expectOne(users + '/22/profile').flush(profile);
     fixture.detectChanges();
     expect(host.querySelector('dialog')).toBeNull();
   });
@@ -346,7 +348,7 @@ describe('UserDetailComponent account access', () => {
     email.dispatchEvent(new Event('input'));
     host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     http.expectOne({ method: 'PATCH', url: users + '/12' }).flush(null);
-    http.expectOne(users + '/12').flush(changed);
+    http.expectOne(users + '/12/profile').flush(changed);
     fixture.detectChanges();
     expect(button('Send reset link')).toBeTruthy();
   });
@@ -362,7 +364,7 @@ describe('UserDetailComponent account access', () => {
 
   it('cancels an in-flight review on leaving the actions tab', () => {
     button('Resend setup link').click();
-    const lookup = http.expectOne(users + '/12');
+    const lookup = http.expectOne(users + '/12/profile');
     queryParamMap.next(convertToParamMap({ tab: 'info' }));
     expect(lookup.cancelled).toBeTrue();
     queryParamMap.next(convertToParamMap({ tab: 'detail-actions' }));
@@ -388,7 +390,7 @@ describe('UserDetailComponent account access', () => {
     email.value = 'draft@example.org';
     email.dispatchEvent(new Event('input'));
     http.expectOne({ method: 'PATCH', url: users + '/12' }).flush(null);
-    http.expectOne(users + '/12').flush(changed);
+    http.expectOne(users + '/12/profile').flush(changed);
     fixture.detectChanges();
     expect(email.value).toBe('draft@example.org');
   });
@@ -437,7 +439,7 @@ describe('UserDetailComponent account access', () => {
     email.dispatchEvent(new Event('input'));
     host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     http.expectOne({ method: 'PATCH', url: users + '/12' }).flush(null);
-    http.expectOne(users + '/12').flush(changed);
+    http.expectOne(users + '/12/profile').flush(changed);
     fixture.detectChanges();
     email.value = 'second@example.org';
     email.dispatchEvent(new Event('input'));
@@ -449,7 +451,9 @@ describe('UserDetailComponent account access', () => {
 
   it('keeps self-delete and role edits unavailable after changing the signed-in admin email', () => {
     params.next({ id: '77' });
-    http.expectOne(users + '/77').flush({ ...profile, email: 'admin@example.org', role: 'Admin' });
+    http
+      .expectOne(users + '/77/profile')
+      .flush({ ...profile, email: 'admin@example.org', role: 'Admin' });
     fixture.detectChanges();
     const email = host.querySelector<HTMLInputElement>('#userEmail')!;
     email.value = 'updated-admin@example.org';
@@ -457,7 +461,7 @@ describe('UserDetailComponent account access', () => {
     host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     http.expectOne({ method: 'PATCH', url: users + '/77' }).flush(null);
     http
-      .expectOne(users + '/77')
+      .expectOne(users + '/77/profile')
       .flush({ ...changed, email: 'updated-admin@example.org', role: 'Admin' });
     fixture.detectChanges();
     expect(host.querySelector<HTMLSelectElement>('#role-select')!.disabled).toBeTrue();
@@ -495,7 +499,7 @@ describe('UserDetailComponent account access', () => {
     fixture.detectChanges();
     expect(current.cancelled).toBeTrue();
     const reload = http.expectOne(environment.baseUrl + '/roster/12/history');
-    const profileRead = http.expectOne(users + '/12');
+    const profileRead = http.expectOne(users + '/12/profile');
     controller.triggerEventHandler('accessLost');
     fixture.detectChanges();
     expect(profileRead.cancelled).toBeTrue();
@@ -511,7 +515,9 @@ describe('UserDetailComponent account access', () => {
     name.value = 'Joseph';
     name.dispatchEvent(new Event('input'));
     balance().triggerEventHandler('changed');
-    http.expectOne(users + '/12').flush({ ...changed, fullTime: true, points: 0, revision: 7 });
+    http
+      .expectOne(users + '/12/profile')
+      .flush({ ...changed, fullTime: true, points: 0, revision: 7 });
     fixture.detectChanges();
     expect(name.value).toBe('Joseph');
     expect(host.querySelector('header')?.textContent).toContain('Full-time');
@@ -529,7 +535,7 @@ describe('UserDetailComponent account access', () => {
     role.dispatchEvent(new Event('change'));
     balance().triggerEventHandler('changed');
     http
-      .expectOne(users + '/12')
+      .expectOne(users + '/12/profile')
       .flush({ ...profile, role: 'Manager', revision: 7, reportCount: 2 });
     fixture.detectChanges();
     button('Keep my edits').click();
@@ -540,7 +546,7 @@ describe('UserDetailComponent account access', () => {
     );
     expect(button('Update').disabled).toBeTrue();
     params.next({ id: '54' });
-    http.expectOne(users + '/54').flush({ ...profile, email: 'next@example.org' });
+    http.expectOne(users + '/54/profile').flush({ ...profile, email: 'next@example.org' });
     fixture.detectChanges();
     expect(role.value).toBe('Driver');
     expect(host.querySelector('app-user-form [role=alert]')).toBeNull();
@@ -556,14 +562,14 @@ describe('UserDetailComponent account access', () => {
     balance().triggerEventHandler('changed');
     fixture.detectChanges();
     expect(button('Update').disabled).toBeTrue();
-    http.expectOne(users + '/12').flush(null, { status: 503, statusText: 'Unavailable' });
+    http.expectOne(users + '/12/profile').flush(null, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
     expect(host.querySelector('header')?.textContent).not.toMatch(/(Part|Full)-time/);
     expect(host.querySelector('#change-employment')).toBeNull();
     form.dispatchEvent(new Event('submit'));
     http.expectNone({ method: 'PATCH', url: users + '/12' });
     button('Retry profile').click();
-    http.expectOne(users + '/12').flush({ ...profile, points: 4, revision: 7 });
+    http.expectOne(users + '/12/profile').flush({ ...profile, points: 4, revision: 7 });
     fixture.detectChanges();
     expect(role.value).toBe('Manager');
     expect(form.textContent).toContain('+4 pts');
@@ -586,7 +592,7 @@ describe('UserDetailComponent account access', () => {
     email.dispatchEvent(new Event('input'));
     const form = host.querySelector('app-user-form form')!;
     balance().triggerEventHandler('changed');
-    http.expectOne(users + '/12').flush({ ...changed, role: 'Analyst', revision: 7 });
+    http.expectOne(users + '/12/profile').flush({ ...changed, role: 'Analyst', revision: 7 });
     fixture.detectChanges();
     expect(role.value).toBe('Manager');
     expect(email.value).toBe('draft@example.org');
@@ -606,7 +612,7 @@ describe('UserDetailComponent account access', () => {
     patch.flush(null, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
     button('Check saved profile').click();
-    http.expectOne(users + '/12').flush({ ...changed, role: 'Supervisor', revision: 8 });
+    http.expectOne(users + '/12/profile').flush({ ...changed, role: 'Supervisor', revision: 8 });
     fixture.detectChanges();
     expect(button('Update').disabled).toBeTrue();
     expect(form.textContent).toContain('Supervisor');

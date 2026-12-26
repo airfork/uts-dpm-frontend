@@ -37,7 +37,7 @@ export class AutogenService {
   private http = inject(HttpClient);
 
   current() {
-    return this.http.get<Batch>(url).pipe(
+    return this.http.get<Batch>(url + '/preview').pipe(
       map((batch) => {
         if (
           !['PREVIEW', 'COMPLETE', 'LEGACY'].includes(batch?.state) ||

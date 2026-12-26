@@ -8,7 +8,10 @@ import type { StaffHistory } from '../../src/app/models/roster';
 const home = '/users/point-balances';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function get<T>(page: Page, path: string): Promise<T> {
-  const res = await page.request.get(API_URL + path, { headers: await sessionHeaders(page) });
+  const res = await page.request.get(API_URL + path, {
+    maxRedirects: 0,
+    headers: await sessionHeaders(page),
+  });
   expect(res.status()).toBe(200);
   return res.json();
 }
@@ -71,6 +74,7 @@ test('searching the reset preview preserves its full scope and the next approval
   const headers = await sessionHeaders(page);
   const base = API_URL + '/dpms/decisions/' + randomUUID();
   const registration = await page.request.post(base + '/register', {
+    maxRedirects: 0,
     headers,
     data: {
       eventId: 2,
@@ -83,7 +87,7 @@ test('searching the reset preview preserves its full scope and the next approval
     },
   });
   expect(await registration.json()).toMatchObject({ status: 'REGISTERED' });
-  const approved = await page.request.post(base + '/execute', { headers });
+  const approved = await page.request.post(base + '/execute', { maxRedirects: 0, headers });
   expect(await approved.json()).toMatchObject({ status: 'APPLIED', balanceAfter: -1 });
   expect((await history(page)).person).toMatchObject({ points: -1, pending: 0 });
 });
@@ -135,7 +139,7 @@ test('lost individual email result reopens after restart without a second messag
   await expect(page.locator('main')).toContainText('driver@example.invalid');
   await page.route(/\/admin-jobs\/[^/]+\/execute$/, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    const response = await route.fetch({ maxRetries: 0 });
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     expect(response.status()).toBe(200);
     await route.abort('connectionreset');
   });

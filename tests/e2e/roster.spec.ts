@@ -16,6 +16,7 @@ const person = (page: Page, id: number) => page.locator('[data-person-id="' + id
 const selected = (page: Page) => page.locator('app-staff-history .record[aria-expanded=true]');
 async function roster(page: Page) {
   const response = await page.request.get(API_URL + '/roster', {
+    maxRedirects: 0,
     headers: await sessionHeaders(page),
   });
   expect(response.status()).toBe(200);
@@ -132,7 +133,7 @@ test('a single transfer survives lost registration and execution replies with on
   const seen: string[] = [];
   await page.route(/\/transfers\/[^/]+\/(register|execute)$/, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    const response = await route.fetch({ maxRetries: 0 });
+    const response = await route.fetch({ maxRetries: 0, maxRedirects: 0 });
     const receipt = await response.json();
     seen.push(receipt.status + ':' + receipt.requestId);
     await route.abort('connectionreset');
@@ -236,6 +237,7 @@ test('retained manager read access cannot keep a former admin profile open', asy
   const rows = await roster(page);
   async function change(id: number, role: string, as: { Authorization: string }) {
     const response = await page.request.patch(API_URL + '/users/' + id, {
+      maxRedirects: 0,
       headers: as,
       data: { role, revision: rows.find((row) => row.id === id)!.revision },
     });
@@ -243,6 +245,7 @@ test('retained manager read access cannot keep a former admin profile open', asy
   }
   await change(2, 'Admin', headers);
   const second = await page.request.post(API_URL + '/auth/login', {
+    maxRedirects: 0,
     data: { username: 'jane@doe.com', password: 'testAccount' },
   });
   expect(second.status()).toBe(200);

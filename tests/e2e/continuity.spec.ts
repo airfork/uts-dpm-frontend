@@ -97,7 +97,7 @@ test('AutoGen checks the server after a lost reply without replaying the batch',
       .request()
       .url()
       .replace(/\/execute$/, '');
-    const result = await route.fetch({ maxRetries: 0 });
+    const result = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     expect(result.ok()).toBe(true);
     await route.abort('connectionreset');
   });

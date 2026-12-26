@@ -50,6 +50,7 @@ test('recovery preserves the driver link across mail navigation and revokes exis
   await expect(scanner.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
   await scanner.close();
   const oldLogin = await page.request.post(API_URL + '/auth/login', {
+    maxRedirects: 0,
     data: { username: driver, password: 'testAccount' },
   });
   expect(oldLogin.status()).toBe(200);
@@ -67,7 +68,9 @@ test('recovery preserves the driver link across mail navigation and revokes exis
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await savePassword(page);
   expect(requests.some((url) => url.includes(secret))).toBe(false);
-  expect((await page.request.get(API_URL + '/auth/session', { headers })).status()).toBe(401);
+  expect(
+    (await page.request.get(API_URL + '/auth/session', { maxRedirects: 0, headers })).status()
+  ).toBe(401);
   await signIn(page, driver, replacement);
   await expect(page).toHaveURL('/?dpm=1');
   await expect(page.locator('app-ledger .extra:visible')).toBeVisible();
@@ -101,6 +104,7 @@ test('admin creation invites optional setup and a successful resend save retires
   await login(page);
   const headers = await sessionHeaders(page);
   const created = await page.request.post(API_URL + '/users', {
+    maxRedirects: 0,
     headers,
     data: {
       email,
@@ -112,7 +116,7 @@ test('admin creation invites optional setup and a successful resend save retires
     },
   });
   expect(created.status()).toBe(201);
-  const names = await page.request.get(API_URL + '/users/names', { headers });
+  const names = await page.request.get(API_URL + '/users/names', { maxRedirects: 0, headers });
   const { id } = (await names.json()).find((u: { name: string }) => u.name === 'Casey Grant');
   const first = await accessLink(email, 'SETUP');
   await page.goto('/users/' + id + '?tab=detail-actions');
@@ -160,7 +164,10 @@ test('two open profiles cannot replace a newer recovery address or reuse a link 
 }) => {
   await login(page);
   const headers = await sessionHeaders(page);
-  await page.request.post(API_URL + '/auth/access/request', { data: { email: driver } });
+  await page.request.post(API_URL + '/auth/access/request', {
+    maxRedirects: 0,
+    data: { email: driver },
+  });
   const link = await accessLink(driver, 'RESET');
   const other = await context.newPage();
   for (const tab of [page, other]) {
@@ -180,11 +187,16 @@ test('two open profiles cannot replace a newer recovery address or reuse a link 
   expect(await update(other, 'other@example.invalid')).toBe(409);
   await expect(other.getByText(/saved email changed/i)).toBeVisible();
   await expect(other.locator('#userEmail')).toHaveValue('other@example.invalid');
-  const stale = await page.request.patch(target, { headers, data: { email: driver } });
+  const stale = await page.request.patch(target, {
+    maxRedirects: 0,
+    headers,
+    data: { email: driver },
+  });
   expect(stale.status()).toBe(409);
-  const profile = await page.request.get(target, { headers });
+  const profile = await page.request.get(target + '/profile', { maxRedirects: 0, headers });
   expect(await profile.json()).toMatchObject({ email: 'new@example.invalid', addressRevision: 1 });
   const old = await page.request.post(API_URL + '/auth/access/check', {
+    maxRedirects: 0,
     data: { token: link.split('token=')[1] },
   });
   expect(old.status()).toBe(410);

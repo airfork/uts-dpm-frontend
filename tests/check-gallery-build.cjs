@@ -19,3 +19,10 @@ for (const name of scripts) {
   const js = readFileSync(join(browser, name), 'utf8');
   assert.doesNotMatch(js, /design-preview|redesign-gallery|uts-foundations-fixture/, name);
 }
+
+const entry = readFileSync(join(browser, 'index.html'), 'utf8');
+const icons = [...entry.matchAll(/<link\b[^>]*rel="(?:apple-touch-)?icon"[^>]*href="([^"]+)"/g)];
+assert(icons.length, 'no app icons in production entry page');
+for (const [, file] of icons) {
+  assert(readFileSync(join(browser, file)).length, `Missing production icon ${file}`);
+}

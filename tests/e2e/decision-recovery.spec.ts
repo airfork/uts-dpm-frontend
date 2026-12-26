@@ -9,7 +9,7 @@ async function dropCommittedReply(page: Page, action: 'manual' | 'decisions') {
   const statuses: string[] = [];
   await page.route('**/' + action + '/*/execute', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    const response = await route.fetch({ maxRetries: 0 });
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     statuses.push((await response.json()).status);
     await route.abort('connectionreset');
   });
@@ -41,6 +41,7 @@ test('overnight entry for the second Alex, dropped replies, restarts and the exa
   await signIn(page, 'manager2@example.invalid');
   await expect(page).toHaveURL('/approvals');
   const queue = await page.request.get(API_URL + '/dpms/queue', {
+    maxRedirects: 0,
     headers: await sessionHeaders(page),
   });
   const { rows } = await queue.json();
@@ -89,6 +90,7 @@ test('overnight entry for the second Alex, dropped replies, restarts and the exa
   await expect(page).toHaveURL(link);
   await expect(page.locator('app-ledger .extra:visible')).toContainText('Overnight connection');
   const balance = await page.request.get(API_URL + '/dpms/balance', {
+    maxRedirects: 0,
     headers: await sessionHeaders(page),
   });
   expect(await balance.json()).toMatchObject({ points: 2 });
@@ -142,9 +144,14 @@ test('authorized search precedes paging and an age-tied queue shrinks in ID orde
       endTime: '1400',
       notes: '',
     };
-    const register = await page.request.post(path + '/register', { headers, data });
+    const register = await page.request.post(path + '/register', {
+      maxRedirects: 0,
+      headers,
+      data,
+    });
     expect((await register.json()).status).toBe('REGISTERED');
     const submit = await page.request.post(path + '/execute', {
+      maxRedirects: 0,
       headers,
       data: { override: false },
     });
@@ -187,6 +194,7 @@ test('a conflicting decision from another tab is recovered explicitly after a lo
   const winner = await other.request.post(
     API_URL + '/dpms/decisions/' + randomUUID() + '/register',
     {
+      maxRedirects: 0,
       headers: await sessionHeaders(other),
       data: {
         eventId: 2,
@@ -202,7 +210,7 @@ test('a conflicting decision from another tab is recovered explicitly after a lo
   expect(registered.status).toBe('REGISTERED');
   let redirected = '';
   await page.route('**/decisions/*/register', async (route) => {
-    const response = await route.fetch({ maxRetries: 0 });
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     redirected = (await response.json()).requestId;
     await route.abort('connectionreset');
   });

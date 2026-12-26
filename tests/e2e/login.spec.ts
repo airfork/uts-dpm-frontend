@@ -91,12 +91,16 @@ test.describe('Login', () => {
     const original = await sessionHeaders(page);
     await change.click();
     await expect(page).toHaveURL('/login');
-    const expired = await page.request.get(API_URL + '/auth/session', { headers: original });
+    const expired = await page.request.get(API_URL + '/auth/session', {
+      maxRedirects: 0,
+      headers: original,
+    });
     expect(expired.status()).toBe(401);
     await signIn(page, 'forced@example.invalid', 'replacementPassword1');
     await expect(page).toHaveURL('/?record=1');
     await expect(page.getByRole('heading', { name: 'My DPMs' })).toBeVisible();
     const current = await page.request.get(API_URL + '/dpms/current', {
+      maxRedirects: 0,
       headers: await sessionHeaders(page),
     });
     expect(current.status()).toBe(200);

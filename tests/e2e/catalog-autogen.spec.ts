@@ -7,10 +7,14 @@ import { accounts, login, loginAsAdmin, sessionHeaders } from './fixtures/auth';
 
 const catalog = API_URL + '/dpms/catalog';
 const auto = API_URL + '/autogen';
+const previewUrl = auto + '/preview';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 async function read<T>(page: Page, url: string): Promise<T> {
-  const response = await page.request.get(url, { headers: await sessionHeaders(page) });
+  const response = await page.request.get(url, {
+    maxRedirects: 0,
+    headers: await sessionHeaders(page),
+  });
   expect(response.ok()).toBeTruthy();
   return response.json();
 }
@@ -24,13 +28,19 @@ async function changeCatalog(page: Page, edit: (groups: CatalogGroup[]) => void)
   const requestId = randomUUID();
   const url = catalog + '/requests';
   const registered = await page.request.post(url, {
+    maxRedirects: 0,
     headers,
     data: { requestId, input: { revision: base.revision, base, groups } },
   });
   expect(registered.status()).toBe(200);
-  const executed = await page.request.post(url + '/' + requestId + '/execute', { headers });
+  const executed = await page.request.post(url + '/' + requestId + '/execute', {
+    maxRedirects: 0,
+    headers,
+  });
   expect(await executed.json()).toMatchObject({ status: 'APPLIED' });
-  expect((await page.request.post(url + '/' + requestId + '/ack', { headers })).ok()).toBeTruthy();
+  expect(
+    (await page.request.post(url + '/' + requestId + '/ack', { maxRedirects: 0, headers })).ok()
+  ).toBeTruthy();
 }
 
 async function fit(page: Page) {
@@ -78,7 +88,7 @@ test('Move a mapped type by ID, undo, change sign and save one reviewed catalog 
   const type = original.groups[0].types[0];
   expect(saved.groups[1].types[0]).toEqual({ ...type, name: 'Coverage', points: -50 });
   expect(saved.groups[0].types.some((item) => item.id === type.id)).toBe(false);
-  expect((await read<Batch>(page, auto)).rows[0].mapping).toMatchObject({
+  expect((await read<Batch>(page, previewUrl)).rows[0].mapping).toMatchObject({
     typeId: type.id,
     group: 'Type L',
     type: 'Coverage',
@@ -134,7 +144,7 @@ test('removing the last mapping explains its impact and never consumes the day',
   await expect(page.getByRole('heading', { name: 'No active mappings' })).toBeVisible();
   await expect(page.getByText(/Gold/).first()).toBeVisible();
   expect(await read(page, auto + '/requests')).toEqual([]);
-  expect(await read(page, auto)).toMatchObject({ state: 'PREVIEW', rows: [], mappings: [] });
+  expect(await read(page, previewUrl)).toMatchObject({ state: 'PREVIEW', rows: [], mappings: [] });
 });
 
 test('20 shifts survive an outage, empty, duplicate and malformed feeds, and an altered review', async ({
@@ -150,7 +160,7 @@ test('20 shifts survive an outage, empty, duplicate and malformed feeds, and an 
   await expect(page.getByRole('heading', { name: 'No eligible shifts' })).toBeVisible();
   for (const mode of ['feed-malformed', 'feed-duplicate'] as const) {
     await control(mode);
-    const fresh = page.waitForResponse((response) => response.url() === auto);
+    const fresh = page.waitForResponse((response) => response.url() === previewUrl);
     await button(page, 'Refresh').click();
     const batch: Batch = await (await fresh).json();
     expect(batch.issues.length + batch.rows.flatMap((row) => row.issues).length).toBeGreaterThan(0);
@@ -173,7 +183,7 @@ test('20 shifts survive an outage, empty, duplicate and malformed feeds, and an 
   await expect(button(page, 'Match Alex Kim').first()).toBeVisible();
   await expect(button(page, 'Review submission')).toBeDisabled();
   await fit(page);
-  expect(await read(page, auto)).toMatchObject({ state: 'PREVIEW' });
+  expect(await read(page, previewUrl)).toMatchObject({ state: 'PREVIEW' });
 });
 
 test('120 rows stay together with zero, negative, overnight and explicitly matched same-name accounts', async ({
@@ -186,7 +196,7 @@ test('120 rows stay together with zero, negative, overnight and explicitly match
   });
   await control('feed-large');
   await page.goto('/autogen');
-  const before = await read<Batch>(page, auto);
+  const before = await read<Batch>(page, previewUrl);
   expect(before.rows).toHaveLength(120);
   expect(before.excluded).toEqual({ unpublished: 1, nonBlock: 1, unmapped: 1 });
   await ray(page);
@@ -203,7 +213,7 @@ test('120 rows stay together with zero, negative, overnight and explicitly match
   await control('restart');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Batch submitted' })).toBeVisible();
-  const after = await read<Batch>(page, auto);
+  const after = await read<Batch>(page, previewUrl);
   expect(after.state).toBe('COMPLETE');
   expect(after.submittedAt).toBeTruthy();
   expect(after.rows).toHaveLength(120);
@@ -239,7 +249,7 @@ test('a new group and its first type save together and survive a lost execution 
   let executions = 0;
   await page.route(catalog + '/requests/*/execute', async (route) => {
     executions++;
-    const result = await route.fetch({ maxRetries: 0 });
+    const result = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
     expect(result.status()).toBe(200);
     await route.abort('connectionreset');
   });

@@ -28,6 +28,9 @@
             "inlineStyleLanguage": "css",
             "assets": [
               "src/favicon.ico",
+              "src/apple-touch-icon.png",
+              "src/favicon-16x16.png",
+              "src/favicon-32x32.png",
               "src/assets",
               {
                 "glob": "OFL.txt",

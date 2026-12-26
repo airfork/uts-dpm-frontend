@@ -32,7 +32,7 @@ export class UserService {
   }
 
   getUser(id: string): Observable<GetUserDetailDto> {
-    return this.http.get<GetUserDetailDto>(`${BASE_URL}/${id}`).pipe(
+    return this.http.get<GetUserDetailDto>(`${BASE_URL}/${id}/profile`).pipe(
       catchError((error: HttpErrorResponse) => {
         if (error.status === 303) {
           this.notificationService.showWarning('Password change required');

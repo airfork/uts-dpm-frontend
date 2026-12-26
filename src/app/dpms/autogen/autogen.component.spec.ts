@@ -97,7 +97,7 @@ describe('AutoGen daily review', () => {
     page = fixture.nativeElement;
     render();
     http.expectOne(requests).flush(receipts);
-    if (!receipts.length) http.expectOne(url).flush(data);
+    if (!receipts.length) http.expectOne(url + '/preview').flush(data);
     render();
   }
   function button(name: string) {
@@ -130,7 +130,7 @@ describe('AutoGen daily review', () => {
     task = { review: { batch, choices: [{ employeeId: 'ray', person: corrected }], verify: [] } };
     const canceled = { ...pending, status: 'REJECTED', reason: 'CANCELED' };
     open(batch, [canceled]);
-    http.expectOne(url).flush(batch);
+    http.expectOne(url + '/preview').flush(batch);
     render();
     http.expectOne(requests + '/' + pending.requestId + '/ack').flush(canceled);
     click('Review submission');
@@ -170,14 +170,14 @@ describe('AutoGen daily review', () => {
     http
       .expectOne(requests + '/' + pending.requestId + '/ack')
       .flush({ ...pending, status: 'REJECTED', reason: 'CANCELED' });
-    http.expectOne(url).flush(batch);
+    http.expectOne(url + '/preview').flush(batch);
     expect(render()).toContain('Review submission');
   });
   it('shows mapping removals even after the last mapping disappears', () => {
     open();
     const register = send();
     register.flush(null, { status: 412, statusText: 'Changed' });
-    http.expectOne(url).flush({ ...batch, revision: 4, mappings: [], rows: [] });
+    http.expectOne(url + '/preview').flush({ ...batch, revision: 4, mappings: [], rows: [] });
     expect(render()).toContain('No active mappings');
     expect(render()).toContain('Yellow');
     expect(render()).toContain('Picked up');
@@ -187,7 +187,7 @@ describe('AutoGen daily review', () => {
     resolve();
     click('Refresh');
     http
-      .expectOne(url)
+      .expectOne(url + '/preview')
       .flush({ ...batch, rows: [{ ...shift, employeeId: 'another', start: '0630', person }] });
     expect(render()).toContain('0600 → 0630');
     expect(button('Review submission').disabled).toBeTrue();
@@ -223,11 +223,11 @@ describe('AutoGen daily review', () => {
     page = fixture.nativeElement;
     render();
     http.expectOne(requests).flush([]);
-    http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+    http.expectOne(url + '/preview').flush(null, { status: 503, statusText: 'Unavailable' });
     expect(render()).toContain('WhenToWork unavailable');
     expect(render()).not.toContain('0 included');
     click('Refresh');
-    http.expectOne(url).flush(batch);
+    http.expectOne(url + '/preview').flush(batch);
     expect(render()).toContain('2 included');
   });
   it('offers today after recovering a previous-day result without silently replacing it', () => {
@@ -236,7 +236,7 @@ describe('AutoGen daily review', () => {
     http.expectOne(requests + '/' + pending.requestId + '/ack').flush(applied);
     expect(render()).toContain('Batch submitted');
     click('Today’s batch');
-    http.expectOne(url).flush({ ...batch, day: '2026-12-26' });
+    http.expectOne(url + '/preview').flush({ ...batch, day: '2026-12-26' });
     expect(render()).toContain('Dec 26');
     expect(render()).not.toContain('Sent for review');
   });
@@ -254,7 +254,7 @@ describe('AutoGen daily review', () => {
     http.expectOne(requests + '/' + row.requestId + '/cancel').flush(canceled);
     render();
     http.expectOne(requests + '/' + row.requestId + '/ack').flush(canceled);
-    http.expectOne(url).flush(batch);
+    http.expectOne(url + '/preview').flush(batch);
     expect(render()).toContain('Submission canceled');
   });
   it('retains a failed cancellation across a check and never offers a send', () => {
@@ -292,7 +292,7 @@ describe('AutoGen daily review', () => {
     expect(render()).not.toContain('Submission unconfirmed');
     expect(button('Review submission').disabled).toBeTrue();
     click('Refresh');
-    http.expectOne(url).flush(batch);
+    http.expectOne(url + '/preview').flush(batch);
     render();
     expect(button('Review submission').disabled).toBeFalse();
   });
@@ -371,7 +371,7 @@ describe('AutoGen daily review', () => {
     const register = http.expectOne(requests);
     expect(register.request.body.input.choices).toEqual([correction]);
     register.flush(null, { status: 400, statusText: 'Invalid selection' });
-    http.expectOne(url).flush(linked);
+    http.expectOne(url + '/preview').flush(linked);
     expect(render()).not.toContain('Alex M');
     expect(button('Review submission').disabled).toBeTrue();
   });
@@ -390,7 +390,7 @@ describe('AutoGen daily review', () => {
     open();
     const register = send();
     register.flush(null, { status: 412, statusText: 'Another batch' });
-    http.expectOne(url).flush(complete);
+    http.expectOne(url + '/preview').flush(complete);
     expect(render()).toContain('Another batch was submitted.');
     expect(render()).toContain('Your submission was not applied.');
     expect(render()).not.toContain('Review submission');

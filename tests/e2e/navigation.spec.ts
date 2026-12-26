@@ -18,18 +18,27 @@ const destinations = {
 };
 const forbidden = {
   ADMIN: [],
-  MANAGER: ['/users/8', '/dpms/colors'],
-  SUPERVISOR: ['/roster', '/users/8', '/dpms/colors', '/dpms/queue', '/datagen/users'],
-  ANALYST: ['/roster', '/users/8', '/dpms/colors', '/dpms/queue'],
+  MANAGER: ['/users/8', '/users/8/profile', '/dpms/colors'],
+  SUPERVISOR: [
+    '/roster',
+    '/users/8',
+    '/users/8/profile',
+    '/dpms/colors',
+    '/dpms/queue',
+    '/datagen/users',
+  ],
+  ANALYST: ['/roster', '/users/8', '/users/8/profile', '/dpms/colors', '/dpms/queue'],
   DRIVER: [
     '/roster',
     '/users/8',
+    '/users/8/profile',
     '/dpms/colors',
     '/dpms/queue',
     '/datagen/users',
     '/dpms/list',
     '/users/names',
     '/autogen',
+    '/autogen/preview',
     '/autogen/requests',
   ],
 };
@@ -79,9 +88,13 @@ for (const role of Object.keys(accounts) as (keyof typeof accounts)[]) {
     if (role !== 'ADMIN') {
       const catalog = API_URL + '/dpms/catalog';
       for (const url of [catalog, catalog + '/requests']) {
-        expect((await page.request.get(url, { headers })).status()).toBe(403);
+        expect((await page.request.get(url, { maxRedirects: 0, headers })).status()).toBe(403);
       }
-      const write = await page.request.post(catalog + '/requests', { headers, data: {} });
+      const write = await page.request.post(catalog + '/requests', {
+        maxRedirects: 0,
+        headers,
+        data: {},
+      });
       expect(write.status()).toBe(403);
     }
 
@@ -127,16 +140,20 @@ test('each manager sees only assigned reviews and cannot decide for another mana
 }) => {
   await loginAsManager(page);
   const queue = API_URL + '/dpms/queue';
-  const assigned = await page.request.get(queue, { headers: await sessionHeaders(page) });
+  const assigned = await page.request.get(queue, {
+    maxRedirects: 0,
+    headers: await sessionHeaders(page),
+  });
   expect(await assigned.json()).toMatchObject({ rows: [{ id: 2, driver: 'Ray Test' }] });
   await logout(page);
   await login(page, 'manager2@example.invalid');
   const headers = await sessionHeaders(page);
-  const other = await page.request.get(queue, { headers });
+  const other = await page.request.get(queue, { maxRedirects: 0, headers });
   expect(await other.json()).toMatchObject({ rows: [] });
   const decision = await page.request.post(
     API_URL + '/dpms/decisions/58b6907c-7238-45ef-94fe-af86d3b662ce/register',
     {
+      maxRedirects: 0,
       headers,
       data: {
         eventId: 2,

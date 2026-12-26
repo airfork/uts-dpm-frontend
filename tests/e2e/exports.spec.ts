@@ -20,6 +20,9 @@ async function excel(page: Page, name: RegExp) {
   const file = page.waitForEvent('download');
   await page.locator('#download').click();
   const saved = await file;
+  if (test.info().config.metadata['rehearsal']) {
+    await saved.saveAs(test.info().outputPath(saved.suggestedFilename()));
+  }
   await expect(filename).toContainText(saved.suggestedFilename());
   expect((await readFile(await saved.path())).subarray(0, 4)).toEqual(Buffer.from('PK\x03\x04'));
 }
@@ -100,7 +103,7 @@ test('a late preview cannot replace a newer selection', async ({ page }) => {
   await page.route(preview, async (route) => {
     if (route.request().method() !== 'POST' || route.request().postDataJSON().range !== 'ALL')
       return route.continue();
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRedirects: 0 });
     arrived();
     await delay;
     await route.fulfill({ response });
@@ -146,14 +149,16 @@ test('a transfer after review retires the old manager file and refreshes their r
   await expect(page.locator('#filename')).toContainText('User-balances-my-drivers');
   await expect(page.locator('tbody')).toContainText('Ray Test');
   const auth = await page.request.post(API_URL + '/auth/login', {
+    maxRedirects: 0,
     data: { username: accounts.ADMIN.email, password: 'testAccount' },
   });
   const headers = { Authorization: 'Bearer ' + (await auth.json()).token };
-  const roster = await page.request.get(API_URL + '/roster', { headers });
+  const roster = await page.request.get(API_URL + '/roster', { maxRedirects: 0, headers });
   const rows: { id: number; revision: number }[] = (await roster.json()).rows;
   const revision = (id: number) => rows.find((row) => row.id === id)!.revision;
   const path = API_URL + '/roster/transfers/' + randomUUID();
   const register = await page.request.post(path + '/register', {
+    maxRedirects: 0,
     headers,
     data: {
       sourceId: 4,
@@ -166,7 +171,7 @@ test('a transfer after review retires the old manager file and refreshes their r
     },
   });
   expect((await register.json()).status).toBe('REGISTERED');
-  const execute = await page.request.post(path + '/execute', { headers });
+  const execute = await page.request.post(path + '/execute', { maxRedirects: 0, headers });
   expect((await execute.json()).status).toBe('APPLIED');
   const stale = page.waitForResponse(
     (r) => r.url() === download && r.request().method() === 'POST'
@@ -179,6 +184,7 @@ test('a transfer after review retires the old manager file and refreshes their r
   await excel(page, /User-balances-my-drivers/);
   for (const old of ['dpms', 'users']) {
     const retired = await page.request.get(API_URL + '/datagen/' + old, {
+      maxRedirects: 0,
       headers: await sessionHeaders(page),
     });
     expect(retired.status()).toBe(410);

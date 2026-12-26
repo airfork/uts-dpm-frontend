@@ -159,7 +159,7 @@ npm run lint:fix       # Fix ESLint errors
 ### Git Workflow
 
 Work on a feature branch, run the local checks and commit with descriptive messages.
-Keep the redesign out of pull requests and off `main` while the [release hold](#firebase-hosting-release-hold) applies.
+Keep both redesign PRs in draft and off `main` while the [release hold](#firebase-hosting-release-hold) applies.
 
 ## Architecture
 
@@ -198,7 +198,7 @@ This app uses Angular 21's **standalone components** (no NgModules):
 
 ### Firebase Hosting release hold
 
-**HOLD.** Do not open a redesign PR, merge, publish a preview or deploy manually.
+**HOLD.** The paired drafts are open for review only. Do not merge, publish a preview or deploy manually.
 The [release checklist](docs/release/preparation.md) requires coordinated frontend and backend approval.
 
 The previous workflows could publish a live site on pushes to `main` and a preview on

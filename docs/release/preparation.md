@@ -1,6 +1,6 @@
 # UTS DPM · release preparation
 
-**HOLD · December 25, 2026.** The paired candidates passed the local checks below. No live publication, preview, migration, backup operation, email delivery or hosting configuration change took place. Only explicitly approved read-only schema metadata, sizes, aggregate counts and hosting metadata were inspected. Keep operational details and raw results out of these public repositories.
+**HOLD · December 25, 2026.** The paired candidates passed the local checks below. No deployment, hosted preview, production migration, live email or hosting change took place. The later recovery check also used an explicitly approved existing backup in isolation. Keep operational details and raw results out of these public repositories.
 
 This updates the [Milestone 7 decision](milestone-7.md), specifically its startup sequence. The current hold blocks reads too. An operator must verify authenticated reads against an isolated copy. Opening the backend allows workers to act immediately. Treat that startup as the end of the pre-write recovery window.
 
@@ -9,9 +9,9 @@ This updates the [Milestone 7 decision](milestone-7.md), specifically its startu
 | Surface | Reference |
 | --- | --- |
 | Web and CI | `59d5004b8a4a0dbbb3752f78044142bc6d2db1fa` plus the documentation handoff. Browser tree digest `30a5ba9fbdd309af7a0539a431ff49f5b6f6d2b6ca56c7dba3c34ee0aeb9e363` unchanged from M7. |
-| API | `3664bc641dfc9d756417b73c0773fc68574b76dc` in the backend redesign worktree. Keep local until the deployment branch is verified. Packaged JAR SHA-256 `a6594b9680d8d1194456eb04ab73682db9196d64efe0b10c08c7dcc7305acdbe` identifies this local build only. |
+| API | `3664bc641dfc9d756417b73c0773fc68574b76dc` in the backend redesign worktree. Published to the redesign branch after verifying the deployment target. Packaged JAR SHA-256 `a6594b9680d8d1194456eb04ab73682db9196d64efe0b10c08c7dcc7305acdbe` identifies this local build only. |
 | Database | Schema 8, all 32 pinned SQL inputs unchanged. Separate backend instructions in `docs/rehearsal/README.md` and `docs/rehearsal/preflight.md`. |
-| Production baseline | Remote main commits still match the M7 references. A prior API release references a slug. The prior Firebase version and a tested path back to both artifacts remain open. |
+| Production baseline | Remote main commits still match the M7 references. A prior API release references a slug. The current Firebase release is identified. A hosted rollback remains untested. |
 
 ### Changes and evidence
 
@@ -24,11 +24,27 @@ This updates the [Milestone 7 decision](milestone-7.md), specifically its startu
 - A disposable PG16 API exercise exported 4,015 and 20,015 rows while issuing concurrent account updates. Both returned complete worksheet row counts. Sampled POI temporary files returned to zero. See the backend rehearsal notes for timings and JVM samples. A fast reading client can miss contention during the final flush. A target capacity and slow-reader test remains open.
 - The M7 development-only npm advisory remains open. Track backend default-branch advisories separately from this candidate. No dependency changes were made in this pass.
 
+## Hosting and recovery verification · draft review
+
+Both redesign candidates are now published for review in [frontend #35](https://github.com/airfork/uts-dpm-frontend/pull/35) and [backend #17](https://github.com/airfork/uts-dpm/pull/17). These draft PRs supersede the earlier instruction to withhold PR creation. Keep both unmerged and automatic merge off.
+
+| Check | Verified | Still required |
+| --- | --- | --- |
+| Backend hosting | The Heroku dashboard confirms automatic deployment from main. The app has no pipeline coupling. Its current successful release still matches the M7 production baseline. The redesign push did not change that release. | Freeze auto-deploy independently before merging. Reconfirm the precise prior release, artifact availability and database binding at cutover. |
+| Web hosting | The Firebase console identified the current live release by its displayed hash, timestamp and file count. The prior release menu offered rollback. No active preview channel was shown. The PR workflow is disabled on GitHub and these candidates contain no Firebase publishers. | Preserve the current release in history. Recheck the target immediately before cutover. Freeze main publication independently. A displayed Firebase hash identifies a hosting release in the console and must not be used as a Git SHA. |
+| Database recovery | With separate approval, the existing logical backup was streamed into isolated local PostgreSQL 17 and restored twice into different empty databases. All ten public tables matched across restores by row count and content digest. All nine legacy sequence states matched. The archive and both restored copies were ephemeral. Removal was verified. No migration or service ran on this data. | This backup predates work observed in the later preflight. It is unsuitable as a cutover recovery point. After external drain, take a fresh approved backup and verify a separate restore against the paused source, including privileges and hosted routing. |
+
+The restore used a local-only Docker context, an immutable PG17 image, no network, no TCP, no host mounts and memory-backed data storage. The two restores used `pg_restore --no-owner --no-privileges --exit-on-error --single-transaction` and the reviewed read-only preflight. This verifies repeatability of the logical data. It cannot establish original role ownership, managed service configuration or end-to-end recovery. Operational identifiers and detailed results remain private.
+
+[Firebase release history](https://firebase.google.com/docs/hosting/manage-hosting-resources) provides a route back to retained site versions. [Heroku rollback](https://devcenter.heroku.com/articles/releases#rollback) creates another release and can restore old configuration values, including database settings. Verify that a recovered service points at the intended compatible database **before** allowing any process to run. Never assume an application rollback restores database contents. No rollback, branch-setting change, production backup creation or deployment was performed.
+
+The frontend draft passed lint, typecheck, test and build at `cb5fb68`. Its main rules also require CodeQL and code quality checks. CodeQL was disabled for inactivity at inspection. Preserve these requirements and obtain the missing checks before merge consideration. There are no backend GitHub Actions checks configured. Refer to the local API verification below.
+
 ## Remaining conditions for release
 
 | Decision | Evidence required to proceed |
 | --- | --- |
-| Hosting | Confirm the Heroku GitHub branch, automatic deploy, review-app and pipeline settings directly before pushing the backend. Confirm the production Firebase version, available rollback history and independent freeze on live publication. The browser session was unavailable and Google Cloud authorization could not refresh. [Heroku GitHub integration](https://devcenter.heroku.com/articles/github-integration) can release branch pushes independently of repository workflows. |
+| Hosting | Reconfirm current release identities and verify a coordinated publication freeze on both services before merging. [Heroku GitHub integration](https://devcenter.heroku.com/articles/github-integration) can release branch pushes independently of repository workflows. |
 | Recovery | Confirm an operator can recover the prior site, slug, matching configuration and database. A backup listed as completed predates the intended pause. Restore a fresh paused recovery point into a separate empty target. Reconcile schema, extensions, every table including archives, serial state, balances, roles, pending coverage and reserved days before migration. Determine recovery time and capacity with the actual provider. Keep any real data in approved environments only. |
 | Staff and timing | Record a named incident lead with stop authority, database and rollback operator, available reviewer, and monitored recovery contact in the private operational record. Confirm a quiet UTS window, support coverage, approved fallback address and a reschedule plan. Do not assume technical ownership implies coverage. |
 | Configuration and access | Verify effective profile, database target, validation mode, allowed origin, account return URLs, stable company and employee identifiers, time parsing, recipient policy, sender and support routing. Review key material privately. No live provider requests or messages were used for these checks. Confirm actual reviewer access in isolation. |

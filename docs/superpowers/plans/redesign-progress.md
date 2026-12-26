@@ -581,10 +581,14 @@ See the [plan and review amendments](2026-12-25-11-rehearsal.md) and [release ma
 
 ## Release preparation · HOLD
 
-Read the [release preparation record](../../release/preparation.md) and [plan](2026-12-25-12-release-preparation.md). Frontend 59d5004 removes both publisher workflows from the proposed source and retains the production checks in CI. Backend 3664bc6 is local only. It starts production closed by default. Opening starts scheduled jobs even if upstream traffic is blocked. The earlier hosted read-smoke sequence is superseded.
+Read the [release preparation record](../../release/preparation.md) and [plan](2026-12-25-12-release-preparation.md). Frontend 59d5004 removes both publisher workflows from the proposed source and retains the production checks in CI. Backend 3664bc6 was initially held locally, then published for draft review. It starts production closed by default. Opening starts scheduled jobs even if upstream traffic is blocked. The earlier hosted read-smoke sequence is superseded.
 
 Read-only checks completed. Keep the operator evidence private. Rehearsed the additional historical archive, renamed sequence and missing event type key in a disposable cluster. Verified rollback, restoration, rejection of orphans, validated correction in isolation and closed startup of the packaged JAR. All 311 backend tests, 88 optimized browser checks, download validation and synthetic export measurement passed. Both M7 synthetic analyst files opened in Excel for Mac without repair prompts. No deployment, hosted preview, merge, live delivery, backup operation or production change occurred.
 
+## Hosting and recovery · drafts open, release on hold
+
+[Frontend #35](https://github.com/airfork/uts-dpm-frontend/pull/35) and [backend #17](https://github.com/airfork/uts-dpm/pull/17) target main. The owner authorized draft review and an isolated restore of an existing backup. The signed-in hosting dashboards confirmed main-only Heroku deployment and identified the current Firebase release and previous release controls. The production baseline was unchanged. See the [updated handoff](../../release/preparation.md#hosting-and-recovery-verification--draft-review). Two clean restores agreed. The older backup cannot cover all later work. Cleanup was verified. No deployment or change to hosted settings was made.
+
 ## Next dependency
 
-Verify the current Heroku deployment branch before publishing the backend. Recover the prior Firebase version and establish a verified restore, external drain procedure, staffed support path, approved window and remaining client and load evidence. Use the release record for the checklist and exact commands. Production changes require separate authorization.
+Keep both PRs in draft. Resolve the missing frontend code-scanning and quality evidence without weakening branch rules. Require a coordinated freeze, tested drain, fresh verified recovery point, staffed support path, agreed window and remaining client and load evidence before any release decision. Production changes require separate authorization.

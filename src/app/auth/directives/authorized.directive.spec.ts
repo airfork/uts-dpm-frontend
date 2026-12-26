@@ -66,6 +66,14 @@ describe('AuthorizedDirective', () => {
     expect(content).toBeTruthy();
   });
 
+  it('withdraws granted content on changed permissions', () => {
+    createTestBed('ADMIN');
+    component.allowedRoles = ['DRIVER'];
+    fixture.componentRef.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="protected-content"]')).toBeNull();
+  });
+
   it('should hide content for empty allowed roles', () => {
     createTestBed('ADMIN', []);
 

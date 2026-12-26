@@ -1,3 +1,4 @@
+import { access } from '../ui/navbar/navigation';
 import { Route } from '@angular/router';
 import { HomeComponent } from './home/home.component';
 import { GenerateTitle, TitlePrefix } from '../shared/title-helper';
@@ -7,6 +8,8 @@ import { DatagenComponent } from './datagen/datagen.component';
 import { ApprovalsComponent } from './approvals/approvals.component';
 import { DpmsComponent } from './dpms/dpms.component';
 import { DpmPageComponent } from './dpm-page/dpm-page.component';
+import { UsersListComponent } from '../users/users-list/users-list.component';
+import { StaffHistoryComponent } from '../users/staff-history/staff-history.component';
 
 export const DPM_ROUTES: Route[] = [
   {
@@ -25,27 +28,43 @@ export const DPM_ROUTES: Route[] = [
       {
         path: 'dpm',
         component: DpmPageComponent,
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
+          allowedRoles: access.entry,
         },
       },
       {
         path: 'autogen',
         component: AutogenComponent,
-        title: GenerateTitle('Autogenerate DPMs'),
+        title: GenerateTitle('AutoGen'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
+          allowedRoles: access.autogen,
         },
+      },
+      {
+        path: 'drivers',
+        component: UsersListComponent,
+        title: GenerateTitle('My Drivers'),
+        canActivate: [authGuard],
+        data: { allowedRoles: access.drivers },
+      },
+      {
+        path: 'drivers/:id',
+        component: StaffHistoryComponent,
+        title: GenerateTitle('Driver history'),
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        canActivate: [authGuard],
+        data: { allowedRoles: access.drivers },
       },
       {
         path: 'datagen',
         component: DatagenComponent,
-        title: GenerateTitle('Generate Data'),
+        title: GenerateTitle('Exports'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER'],
+          allowedRoles: access.exports,
         },
       },
       {
@@ -54,7 +73,7 @@ export const DPM_ROUTES: Route[] = [
         title: GenerateTitle('Approvals'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: ['ADMIN', 'MANAGER'],
+          allowedRoles: access.review,
         },
       },
     ],

@@ -1,0 +1,103 @@
+<main
+  class="uts"
+  data-testid="uts-foundations-fixture"
+  [attr.data-theme]="dark() ? 'dark' : 'light'"
+>
+  <div class="stack gallery">
+    <header class="group between">
+      <h1>UTS DPM · Foundations</h1>
+      <button type="button" class="action outline" (click)="dark.set(!dark())">
+        {{ dark() ? 'Use light theme' : 'Use dark theme' }}
+      </button>
+    </header>
+    <form
+      #entry
+      class="stack"
+      aria-labelledby="entry-title"
+      [formGroup]="form"
+      (ngSubmit)="checkFields(entry)"
+      (input)="checked.set(false)"
+      (change)="checked.set(false)"
+    >
+      <h2 id="entry-title">Shift details</h2>
+      <div class="gallery-choices">
+        <app-identity-lookup
+          inputId="driver"
+          label="Driver"
+          [options]="drivers"
+          placeholder="e.g. Jane Doe"
+          [searchIcon]="true"
+          formControlName="driver"
+        />
+        <app-identity-lookup
+          inputId="type"
+          label="DPM type"
+          [options]="types"
+          placeholder="Select a type"
+          formControlName="type"
+        />
+      </div>
+      <div class="gallery-shift">
+        <app-service-date formControlName="date" />
+        <app-form-field
+          id="block"
+          label="Block"
+          placeholder="11"
+          [maxLength]="5"
+          formControlName="block"
+        />
+        <app-form-field
+          id="location"
+          label="Location"
+          placeholder="OFF"
+          [maxLength]="5"
+          formControlName="location"
+        />
+        <app-form-field
+          id="start"
+          label="Start"
+          format="time"
+          placeholder="0600"
+          formControlName="start"
+        />
+        <app-form-field
+          id="end"
+          label="End"
+          format="time"
+          placeholder="1000"
+          formControlName="end"
+        />
+      </div>
+      <div class="group">
+        <app-button [uts]="true" type="submit">Check fields</app-button>
+        <span role="status">
+          @if (checked() && form.valid) {
+            All fields are valid.
+          }
+        </span>
+      </div>
+    </form>
+    <section class="stack" aria-labelledby="points-heading">
+      <h2 id="points-heading">Point amounts</h2>
+      <div class="gallery-choices">
+        <app-form-field
+          id="points"
+          label="Point change"
+          format="points"
+          hint="Whole points from −50 to +50."
+          [formControl]="points"
+        />
+        <div class="stack gallery-values">
+          <h3>Display examples</h3>
+          <ul class="group numbers" aria-labelledby="points-heading">
+            @for (amount of amounts; track amount) {
+              <li>{{ amount | signedPoints }}</li>
+            }
+          </ul>
+        </div>
+      </div>
+    </section>
+    <app-decision-examples />
+    <app-history-examples />
+  </div>
+</main>

@@ -1,169 +1,157 @@
-<form class="space-y-6 p-6 md:p-8" [formGroup]="userFormGroup" (ngSubmit)="onSubmit()">
-  <!-- Row 1: Email, First Name, Last Name -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="flex flex-col gap-1.5">
-      <label for="userEmail" class="block text-sm font-semibold dpm-form-label"> Email </label>
+<form class="stack" [formGroup]="userFormGroup" (ngSubmit)="onSubmit()">
+  @if (recovery()) {
+    <p role="status">{{ recovery() }}</p>
+  }
+  <div class="fields">
+    <div class="field">
+      <label for="userEmail">Email</label>
       <input
         id="userEmail"
-        type="text"
-        placeholder="jane.doe@example.com"
-        class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-        [ngClass]="getInputBorderClass(email, 'email')"
-        formControlName="email"
+        class="control"
+        type="email"
         autocomplete="off"
+        formControlName="email"
         required
+        [attr.aria-invalid]="hasErrors(email)"
+        [attr.aria-describedby]="
+          hasErrors(email) ? 'email-error' : conflict() ? 'profile-conflict' : null
+        "
       />
-      <div class="min-h-5">
-        @if (getEmailValidationMessages()) {
-          <p class="text-sm text-error-600 font-medium">
-            {{ getEmailValidationMessages() }}
-          </p>
-        }
-      </div>
+      @if (getEmailValidationMessages(); as error) {
+        <span class="error" role="alert" id="email-error">{{ error }}</span>
+      }
     </div>
-
-    <div class="flex flex-col gap-1.5">
-      <label for="firstname" class="block text-sm font-semibold dpm-form-label"> First Name </label>
+    <div class="field">
+      <label for="firstname">First name</label>
       <input
         id="firstname"
-        type="text"
-        placeholder="Jane"
-        class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 capitalize shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-        [ngClass]="getInputBorderClass(firstname, 'firstname')"
-        formControlName="firstname"
+        class="control"
         autocomplete="off"
+        formControlName="firstname"
         required
+        [attr.aria-invalid]="hasErrors(firstname)"
+        [attr.aria-describedby]="hasErrors(firstname) ? 'firstname-error' : null"
       />
-      <div class="min-h-5">
-        @if (getFirstnameValidationMessages()) {
-          <p class="text-sm text-error-600 font-medium">
-            {{ getFirstnameValidationMessages() }}
-          </p>
-        }
-      </div>
+      @if (getFirstnameValidationMessages(); as error) {
+        <span class="error" role="alert" id="firstname-error">{{ error }}</span>
+      }
     </div>
-
-    <div class="flex flex-col gap-1.5">
-      <label for="lastname" class="block text-sm font-semibold dpm-form-label"> Last Name </label>
+    <div class="field">
+      <label for="lastname">Last name</label>
       <input
         id="lastname"
-        type="text"
-        placeholder="Doe"
-        class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 capitalize shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-        [ngClass]="getInputBorderClass(lastname, 'lastname')"
-        formControlName="lastname"
+        class="control"
         autocomplete="off"
+        formControlName="lastname"
         required
+        [attr.aria-invalid]="hasErrors(lastname)"
+        [attr.aria-describedby]="hasErrors(lastname) ? 'lastname-error' : null"
       />
-      <div class="min-h-5">
-        @if (getLastnameValidationMessages()) {
-          <p class="text-sm text-error-600 font-medium">
-            {{ getLastnameValidationMessages() }}
-          </p>
-        }
-      </div>
+      @if (getLastnameValidationMessages(); as error) {
+        <span class="error" role="alert" id="lastname-error">{{ error }}</span>
+      }
     </div>
-  </div>
-
-  <!-- Row 2: Points (edit only), Manager, Role -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    @if (layout === 'edit') {
-      <div class="flex flex-col gap-1.5">
-        <label for="points" class="block text-sm font-semibold dpm-form-label"> Points </label>
-        <input
-          id="points"
-          type="text"
-          placeholder="0"
-          class="w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-          [ngClass]="getInputBorderClass(points, 'points')"
-          formControlName="points"
-          autocomplete="off"
-          required
-        />
-        <div class="min-h-5">
-          @if (getPointsValidationMessages()) {
-            <p class="text-sm text-error-600 font-medium">
-              {{ getPointsValidationMessages() }}
-            </p>
-          }
-        </div>
-      </div>
+    @if (layout === 'create') {
+      <app-identity-lookup
+        inputId="manager-select"
+        label="Manager"
+        formControlName="managerId"
+        placeholder="Choose a manager"
+        [options]="managerOptions"
+      />
     }
-
-    <div class="flex flex-col gap-1.5">
-      <label for="manager-select" class="block text-sm font-semibold dpm-form-label">
-        Manager
-      </label>
+    <div class="field">
+      <label for="role-select">Role</label>
       <select
-        id="manager-select"
-        class="w-full px-4 py-2.5 pr-10 rounded-lg dpm-form-input text-base-content shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 cursor-pointer appearance-none bg-no-repeat bg-[length:1.25rem] bg-[right_0.75rem_center] bg-[url('data:image/svg+xml;charset=UTF-8,%3csvg%20xmlns%3d%22http%3a%2f%2fwww.w3.org%2f2000%2fsvg%22%20viewBox%3d%220%200%2020%2020%22%20fill%3d%22%236b7280%22%3e%3cpath%20fill-rule%3d%22evenodd%22%20d%3d%22M5.293%207.293a1%201%200%20011.414%200L10%2010.586l3.293-3.293a1%201%200%20111.414%201.414l-4%204a1%201%200%2001-1.414%200l-4-4a1%201%200%20010-1.414z%22%20clip-rule%3d%22evenodd%22%2f%3e%3c%2fsvg%3e')]"
-        formControlName="manager"
+        id="role-select"
+        class="control"
+        formControlName="role"
+        required
+        [attr.aria-describedby]="
+          userFormGroup.controls.role.disabled
+            ? 'self-role'
+            : roleUnavailable()
+              ? 'role-unavailable'
+              : null
+        "
       >
-        @for (manager of managers; track manager) {
-          <option [value]="manager">{{ manager }}</option>
+        @if (roleUnavailable()) {
+          <option disabled [value]="userFormGroup.controls.role.value">
+            {{ userFormGroup.controls.role.value }} (unavailable)
+          </option>
+        }
+        @for (role of roles(); track role) {
+          <option [value]="role">{{ role }}</option>
         }
       </select>
-      <div class="min-h-5"></div>
-    </div>
-
-    <div class="flex flex-col gap-1.5">
-      <label for="role-select" class="block text-sm font-semibold dpm-form-label"> Role </label>
-      <div
-        class="relative"
-        [title]="userFormGroup.get('role')?.disabled ? 'You cannot change your own role' : ''"
-      >
-        <select
-          id="role-select"
-          class="w-full px-4 py-2.5 pr-10 rounded-lg dpm-form-input text-base-content shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 appearance-none bg-no-repeat bg-[length:1.25rem] bg-[right_0.75rem_center] bg-[url('data:image/svg+xml;charset=UTF-8,%3csvg%20xmlns%3d%22http%3a%2f%2fwww.w3.org%2f2000%2fsvg%22%20viewBox%3d%220%200%2020%2020%22%20fill%3d%22%236b7280%22%3e%3cpath%20fill-rule%3d%22evenodd%22%20d%3d%22M5.293%207.293a1%201%200%20011.414%200L10%2010.586l3.293-3.293a1%201%200%20111.414%201.414l-4%204a1%201%200%2001-1.414%200l-4-4a1%201%200%20010-1.414z%22%20clip-rule%3d%22evenodd%22%2f%3e%3c%2fsvg%3e')] disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-neutral-100 dark:disabled:bg-neutral-800"
-          [ngClass]="userFormGroup.get('role')?.disabled ? 'cursor-not-allowed' : 'cursor-pointer'"
-          formControlName="role"
+      @if (userFormGroup.controls.role.disabled) {
+        <small id="self-role">You cannot change your own role.</small>
+      } @else if (roleUnavailable()) {
+        <small id="role-unavailable" role="alert" class="error"
+          >Choose an available role. To end review rights, use Reassign drivers.</small
         >
-          @for (role of roles(); track role) {
-            <option [value]="role">{{ role }}</option>
-          }
-        </select>
-      </div>
-      <div class="min-h-5"></div>
+      }
     </div>
-  </div>
-
-  <!-- Row 3: Full Time Checkbox -->
-  <div class="flex flex-col gap-1.5">
-    <div class="flex items-center gap-3">
-      <input
-        id="fullTimeCheckBox"
-        type="checkbox"
-        class="form-checkbox form-checkbox-primary rounded"
-        formControlName="fullTime"
-      />
-      <label for="fullTimeCheckBox" class="text-base-content font-medium text-sm cursor-pointer">
-        Full Time Employee
+    @if (layout === 'create') {
+      <label class="employment" for="fullTimeCheckBox">
+        <input id="fullTimeCheckBox" type="checkbox" formControlName="fullTime" />
+        Full-time employee
       </label>
-    </div>
-    <div class="min-h-5"></div>
+    }
   </div>
-
-  <!-- Form Actions -->
-  <div class="pt-4 flex gap-4">
+  @if (layout === 'create') {
+    @if (managerRejected() && !userFormGroup.controls.managerId.value) {
+      <p class="error" role="alert">
+        Check the account details. Choose a manager again from the current roster.
+      </p>
+    }
+    <p class="muted">
+      Creating an account queues a welcome email with an optional setup link. The user can still
+      receive DPM emails without setting a password.
+    </p>
+  }
+  @if (reviewChanges() && !rechecking) {
+    <div class="notice stack">
+      @if (userInfo?.user; as saved) {
+        <p role="alert">
+          Review the saved profile before updating. {{ saved.firstname }} {{ saved.lastname }} ·
+          {{ saved.role }} · {{ saved.email }} · {{ saved.fullTime ? 'Full-time' : 'Part-time' }} ·
+          {{ saved.points | signedPoints }}
+        </p>
+      }
+      <p>Keep your edits to apply them to this profile, or reset to use the saved values.</p>
+      <div class="group">
+        <button type="button" class="action outline" (click)="keepEdits()">Keep my edits</button>
+      </div>
+    </div>
+  }
+  @if (conflict()) {
+    <p id="profile-conflict" role="alert" class="error">{{ conflict() }}</p>
+    <div class="group">
+      <button type="button" class="action outline" (click)="checkProfile.emit()">
+        Check saved profile
+      </button>
+    </div>
+  }
+  <div class="group">
     <app-button
-      [id]="'submitButton'"
-      [type]="'submit'"
-      [variant]="'primary'"
-      [size]="'md'"
+      id="submitButton"
+      type="submit"
+      [uts]="true"
       [disabled]="isButtonDisabled() || waiting()"
     >
-      {{ layout === 'edit' ? 'Update' : 'Create' }}
+      {{ waiting() ? 'Saving…' : layout === 'edit' ? 'Update' : 'Create' }}
     </app-button>
-    @if (layout === 'edit') {
-      <app-button
-        [type]="'button'"
-        [variant]="'ghost'"
-        [size]="'md'"
-        [disabled]="!hasFormChanged() || waiting()"
-        (click)="resetForm()"
-      >
-        Reset
-      </app-button>
-    }
+    <app-button
+      type="button"
+      variant="ghost"
+      [uts]="true"
+      [disabled]="
+        waiting() || (layout === 'edit' && !hasFormChanged() && !reviewChanges() && !conflict())
+      "
+      (click)="resetForm()"
+    >
+      Reset
+    </app-button>
   </div>
 </form>

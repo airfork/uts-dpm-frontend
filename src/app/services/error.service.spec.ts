@@ -30,6 +30,31 @@ describe('ErrorService', () => {
   });
 
   describe('errorResponse', () => {
+    for (const [status, kind] of [
+      [0, 'unconfirmed'],
+      [502, 'unconfirmed'],
+      [408, 'unconfirmed'],
+      [409, 'stale'],
+      [412, 'stale'],
+      [403, 'forbidden'],
+      [422, 'rejected'],
+    ] as const) {
+      it('preserves the HTTP body and classifies ' + status, () => {
+        const error = new HttpErrorResponse({
+          status,
+          error: { reference: 'opaque', problem: 'changed' },
+        });
+        service.errorResponse(error, 'Update failed').subscribe({
+          error: (err) => {
+            expect(err.status).toBe(status);
+            expect(err.error).toBe(error.error);
+            expect(err.kind).toBe(kind);
+            expect(err.response).toBe(error);
+          },
+        });
+      });
+    }
+
     it('should show warning and return specific error for 303 status', () => {
       const error = new HttpErrorResponse({
         status: 303,
@@ -59,14 +84,14 @@ describe('ErrorService', () => {
         error: (err) => {
           expect(err.message).toBe('Failed to load data');
           expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-            'Something went wrong, please try again.',
+            'The outcome is unconfirmed. Check the current status before trying again.',
             'Error'
           );
         },
       });
     });
 
-    it('should log error to console for non-303 errors', () => {
+    it('should keep server response bodies out of the console', () => {
       const error = new HttpErrorResponse({
         status: 400,
         statusText: 'Bad Request',
@@ -75,7 +100,7 @@ describe('ErrorService', () => {
       service.errorResponse(error, 'Validation failed').subscribe({
         next: () => fail('Expected error'),
         error: () => {
-          expect(console.error).toHaveBeenCalledWith(error);
+          expect(console.error).not.toHaveBeenCalled();
         },
       });
     });

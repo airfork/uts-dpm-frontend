@@ -1,125 +1,78 @@
-import { Page, expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { API_URL } from './paired';
 
-/**
- * Authentication helpers for E2E tests
- *
- * Test credentials:
- * - Admin: test@account.com / testAccount (has full admin access)
- */
+export const accounts = {
+  ADMIN: { email: 'test@account.com', landing: '/approvals' },
+  MANAGER: { email: 'manager@example.invalid', landing: '/approvals' },
+  SUPERVISOR: { email: 'supervisor@example.invalid', landing: '/dpm' },
+  ANALYST: { email: 'analyst@example.invalid', landing: '/datagen' },
+  DRIVER: { email: 'driver@example.invalid', landing: '/' },
+} as const;
 
 export interface LoginOptions {
   waitForRedirect?: boolean;
   expectedUrl?: string | RegExp;
 }
 
-/**
- * Login with the default test account (admin access)
- */
-export async function login(
-  page: Page,
-  email = 'test@account.com',
-  password = 'testAccount',
-  options: LoginOptions = {}
-): Promise<void> {
-  const { waitForRedirect = true, expectedUrl = '/' } = options;
-
-  await page.goto('/login');
-
-  // Fill in credentials - use specific selectors to avoid ambiguity
+// Stay on the current login screen so an interrupted task survives sign-in.
+export async function signIn(page: Page, email: string, password = 'testAccount') {
   await page.locator('#username').fill(email);
   await page.locator('#password').fill(password);
-
-  // Submit form
   await page.getByRole('button', { name: /sign in/i }).click();
-
-  // Wait for redirect if requested
-  if (waitForRedirect) {
-    await expect(page).toHaveURL(expectedUrl, { timeout: 10000 });
-  }
 }
 
-/**
- * Login as admin user (full access)
- */
-export async function loginAsAdmin(page: Page): Promise<void> {
-  await login(page, 'test@account.com', 'testAccount');
+export function waitForSession(page: Page) {
+  return page.waitForResponse(
+    (response) =>
+      response.url() === API_URL + '/auth/session' && response.request().method() === 'GET'
+  );
 }
 
-/**
- * Login as manager user
- * TODO: Create manager test account and update credentials
- */
-export async function loginAsManager(page: Page): Promise<void> {
-  // For now, use admin account since it has all permissions
-  // Replace with actual manager credentials when available
-  await login(page, 'test@account.com', 'testAccount');
-}
+export async function login(
+  page: Page,
+  email: string = accounts.ADMIN.email,
+  password = 'testAccount',
+  options: LoginOptions = {}
+) {
+  const expected = Object.entries(accounts).find(([, account]) => account.email === email);
+  const { waitForRedirect = true, expectedUrl = expected?.[1].landing ?? '/approvals' } = options;
+  await page.goto('/login');
+  if (!waitForRedirect) return signIn(page, email, password);
 
-/**
- * Login as driver user
- * TODO: Create driver test account and update credentials
- */
-export async function loginAsDriver(page: Page): Promise<void> {
-  // For now, use admin account since it has all permissions
-  // Replace with actual driver credentials when available
-  await login(page, 'test@account.com', 'testAccount');
-}
-
-/**
- * Logout the current user
- */
-export async function logout(page: Page): Promise<void> {
-  // Click the logout button in the navbar
-  await page.getByRole('button', { name: /log out|logout|sign out/i }).click();
-
-  // Wait for redirect to login page
-  await expect(page).toHaveURL(/\/login/, { timeout: 5000 });
-}
-
-/**
- * Check if user is currently logged in
- */
-export async function isLoggedIn(page: Page): Promise<boolean> {
-  // Check if we're on the login page or a protected page
-  const url = page.url();
-  return !url.includes('/login');
-}
-
-/**
- * Ensure user is logged in before running test
- * Useful in beforeEach hooks
- */
-export async function ensureLoggedIn(page: Page): Promise<void> {
-  const loggedIn = await isLoggedIn(page);
-  if (!loggedIn) {
-    await loginAsAdmin(page);
-  }
-}
-
-/**
- * Clear authentication state (localStorage tokens)
- */
-export async function clearAuth(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    localStorage.removeItem('exp');
-    localStorage.removeItem('username');
+  const [session] = await Promise.all([waitForSession(page), signIn(page, email, password)]);
+  expect(session.status()).toBe(200);
+  const identity = await session.json();
+  expect(identity).toMatchObject({
+    accountId: expect.any(Number),
+    username: email,
+    name: expect.any(String),
+    role: expected?.[0] ?? expect.any(String),
+    changeRequired: false,
   });
+  await expect(page).toHaveURL(expectedUrl);
+  return identity;
 }
 
-/**
- * Get the current user's role from localStorage
- */
-export async function getCurrentRole(page: Page): Promise<string | null> {
-  return page.evaluate(() => localStorage.getItem('role'));
+export function loginAsAdmin(page: Page) {
+  return login(page);
 }
 
-/**
- * Wait for authentication to complete (token saved)
- */
-export async function waitForAuth(page: Page): Promise<void> {
-  await page.waitForFunction(() => {
-    return localStorage.getItem('token') !== null;
-  }, { timeout: 10000 });
+export function loginAsManager(page: Page) {
+  return login(page, accounts.MANAGER.email);
+}
+
+export function loginAsDriver(page: Page) {
+  return login(page, accounts.DRIVER.email);
+}
+
+export async function logout(page: Page) {
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL('/login');
+}
+
+export async function sessionHeaders(page: Page) {
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  expect(token).toBeTruthy();
+  return { Authorization: 'Bearer ' + token };
 }

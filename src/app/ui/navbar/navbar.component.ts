@@ -1,125 +1,92 @@
-import { Component, inject, signal, effect } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { NgTemplateOutlet, TitleCasePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
-import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { NotificationService } from '../../services/notification.service';
-import { Roles } from '../../auth/roles.types';
-import { AuthorizedDirective } from '../../auth/directives/authorized.directive';
+import { ThemeButtonComponent } from '../theme/theme-button.component';
+import { access } from './navigation';
 
-interface NavbarLink {
-  path?: string;
-  name: string;
-  allowedRoles: Roles[];
-}
+const narrow = '(max-width: 56rem)';
+const compact = '(max-width: 37rem)';
+const destinations = [
+  { path: '/dpm', label: 'New DPM', roles: access.entry },
+  { path: '/autogen', label: 'AutoGen', roles: access.autogen },
+  { path: '/approvals', label: 'Approvals', roles: access.review },
+  { path: '/drivers', label: 'My Drivers', roles: access.drivers },
+  { path: '/datagen', label: 'Exports', roles: access.exports },
+  { path: '/', label: 'My DPMs', roles: ['DRIVER'] },
+];
 
 @Component({
   selector: 'app-navbar',
   templateUrl: './navbar.component.html',
-  imports: [RouterLink, RouterLinkActive, AuthorizedDirective],
+  styleUrl: './navbar.component.css',
+  imports: [RouterLink, NgTemplateOutlet, TitleCasePipe, ThemeButtonComponent],
+  host: {
+    '(document:click)': 'closeOutside($event)',
+    '(document:focusin)': 'closeOutside($event)',
+    '(keydown.escape)': 'dismiss()',
+  },
 })
 export class NavbarComponent {
-  private authService = inject(AuthService);
-  private router = inject(Router);
-  private notificationService = inject(NotificationService);
-
-  isDropdownOpen = signal(false);
-  currentTheme = signal<'light' | 'dark'>(this.getInitialTheme());
-
-  private getInitialTheme(): 'light' | 'dark' {
-    if (typeof window === 'undefined') return 'light';
-    // Check localStorage first, then fall back to data-theme attribute
-    const savedTheme = localStorage.getItem('theme');
-    if (savedTheme === 'dark' || savedTheme === 'light') {
-      return savedTheme;
-    }
-    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-  }
+  readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly notification = inject(NotificationService);
+  readonly trigger = signal<HTMLButtonElement | null>(null);
+  readonly current = signal(this.activeDestination());
+  readonly adminPage = computed(() =>
+    ['Users', 'Point balances', 'DPM types'].includes(this.current())
+  );
+  readonly links = computed(() =>
+    destinations.filter((link) => link.roles.includes(this.auth.userData.role))
+  );
+  private readonly layout = toSignal(inject(BreakpointObserver).observe([narrow, compact]), {
+    requireSync: true,
+  });
+  readonly twoRows = computed(() => this.layout().breakpoints[narrow]);
+  readonly menu = computed(() => this.layout().breakpoints[compact] && this.links().length > 1);
 
   constructor() {
-    effect((onCleanup) => {
-      if (this.isDropdownOpen()) {
-        this.addDocumentListeners();
-        onCleanup(() => this.removeDocumentListeners());
-      }
-    });
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed()
+      )
+      .subscribe(() => {
+        this.current.set(this.activeDestination());
+        this.trigger.set(null);
+      });
   }
 
-  links: NavbarLink[] = [
-    {
-      path: '/dpm',
-      name: 'DPM',
-      allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
-    },
-    {
-      path: '/autogen',
-      name: 'Autogen',
-      allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
-    },
-    {
-      path: '/datagen',
-      name: 'Datagen',
-      allowedRoles: ['ADMIN', 'ANALYST', 'MANAGER'],
-    },
-    {
-      path: '/approvals',
-      name: 'Approvals',
-      allowedRoles: ['ADMIN', 'MANAGER'],
-    },
-    { path: '/users', name: 'Users', allowedRoles: ['ADMIN'] },
-    {
-      name: 'Logout',
-      allowedRoles: ['ADMIN', 'ANALYST', 'DRIVER', 'MANAGER', 'SUPERVISOR'],
-    },
-  ];
-
-  toggleDropdown() {
-    this.isDropdownOpen.update((open) => !open);
+  private activeDestination() {
+    const url = this.router.parseUrl(this.router.url);
+    const segments = url.root.children['primary']?.segments;
+    const path = segments?.[0]?.path ?? '';
+    if (path === 'users')
+      return segments?.[1]?.path === 'point-balances' ? 'Point balances' : 'Users';
+    if (path === 'dpm' && url.queryParamMap.get('tab') === 'edit') return 'DPM types';
+    return destinations.find((link) => link.path === '/' + path)?.label ?? 'My DPMs';
   }
 
-  closeDropdown() {
-    this.isDropdownOpen.set(false);
+  toggle(button: HTMLButtonElement) {
+    this.trigger.update((open) => (open === button ? null : button));
   }
 
-  menuItemClick() {
-    this.closeDropdown();
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+  closeOutside(event: Event) {
+    const button = this.trigger();
+    if (button && !button.parentElement?.contains(event.target as Node)) this.trigger.set(null);
   }
 
-  logoutClick() {
-    this.menuItemClick();
-    this.authService.logout();
-    this.router.navigate(['/login']).then(() => this.notificationService.showInfo('Logged out'));
+  dismiss() {
+    this.trigger()?.focus();
+    this.trigger.set(null);
   }
 
-  toggleTheme() {
-    const newTheme = this.currentTheme() === 'light' ? 'dark' : 'light';
-    this.currentTheme.set(newTheme);
-    document.documentElement.setAttribute('data-theme', newTheme);
-    localStorage.setItem('theme', newTheme);
-  }
-
-  handleClickOutside = (event: MouseEvent) => {
-    const target = event.target as HTMLElement;
-    const dropdown = document.getElementById('menuButton')?.closest('.relative');
-    if (dropdown && !dropdown.contains(target)) {
-      this.closeDropdown();
-    }
-  };
-
-  handleEscapeKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      this.closeDropdown();
-    }
-  };
-
-  addDocumentListeners() {
-    document.addEventListener('click', this.handleClickOutside);
-    document.addEventListener('keydown', this.handleEscapeKey);
-  }
-
-  removeDocumentListeners() {
-    document.removeEventListener('click', this.handleClickOutside);
-    document.removeEventListener('keydown', this.handleEscapeKey);
+  signOut() {
+    if (!this.auth.logout()) return;
+    this.router.navigate(['/login']).then(() => this.notification.showInfo('Signed out'));
   }
 }

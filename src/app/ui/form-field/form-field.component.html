@@ -1,41 +1,30 @@
-<div class="space-y-2">
+<div class="field">
   @if (label()) {
-    <label
-      [for]="id()"
-      class="block text-xs font-medium text-primary-600 dark:text-primary-400 uppercase tracking-wide"
-    >
-      {{ label() }}
+    <label [for]="id()"
+      >{{ label() }}
       @if (required()) {
-        <span class="text-error-500">*</span>
+        <span aria-hidden="true">*</span>
       }
     </label>
   }
-
   <input
+    class="control"
     [id]="id()"
     [type]="type()"
     [value]="value()"
     [disabled]="disabled()"
     [placeholder]="placeholder()"
-    [attr.aria-describedby]="hasError() ? id() + '-error' : null"
+    [attr.inputmode]="format() === 'time' ? 'numeric' : null"
+    [attr.maxlength]="maxLength() ?? null"
+    [attr.aria-required]="isRequired()"
+    [attr.aria-invalid]="hasError()"
+    [attr.aria-describedby]="hasError() ? id() + '-error' : hint() ? id() + '-hint' : null"
     (input)="onInput($event)"
     (blur)="onBlur()"
-    class="w-full px-4 py-3 rounded-lg bg-base-200 border text-base-content placeholder:text-base-content/40 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-    [ngClass]="{
-      'border-neutral-200 dark:border-neutral-700 focus:border-primary-500 focus:ring-primary-500/20 focus:bg-primary-50/50 dark:focus:bg-primary-900/10':
-        !hasError(),
-      'border-error-500 focus:border-error-500 focus:ring-error-500/20 bg-error-50/50 dark:bg-error-900/10':
-        hasError(),
-    }"
   />
-
-  @if (hasError() && errorMessage()) {
-    <p [id]="id() + '-error'" class="text-sm text-error-600 font-medium mt-1.5">
-      {{ errorMessage() }}
-    </p>
+  @if (hasError()) {
+    <span [id]="id() + '-error'" class="error" role="alert">{{ errorMessage() }}</span>
   } @else if (hint()) {
-    <p class="text-sm text-base-content/60 mt-1.5">
-      {{ hint() }}
-    </p>
+    <small [id]="id() + '-hint'">{{ hint() }}</small>
   }
 </div>

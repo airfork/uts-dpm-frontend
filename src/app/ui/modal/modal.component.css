@@ -1,0 +1,61 @@
+dialog {
+  margin: auto;
+  padding: 0;
+  width: calc(100% - 2rem);
+  max-width: 28rem;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--paper, var(--color-base-200));
+  color: var(--text, var(--color-base-content));
+  border: 1px solid var(--line, var(--color-base-200));
+  border-radius: var(--radius-menu, 0.75rem);
+  box-shadow: var(--shadow, 0 5px 18px rgb(23 34 57 / 14%));
+}
+
+dialog[data-size='sm'] {
+  max-width: 24rem;
+}
+
+dialog[data-size='lg'] {
+  max-width: 32rem;
+}
+
+dialog[data-size='xl'] {
+  max-width: 36rem;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+header,
+footer,
+.scope {
+  padding: var(--space-4, 1rem);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 0.5rem);
+  padding-block: var(--space-2, 0.5rem);
+}
+
+.gradient {
+  background: linear-gradient(to right, var(--color-primary-600), var(--color-primary-500));
+  color: white;
+}
+
+header button {
+  min-width: var(--target, 2.75rem);
+  min-height: var(--target, 2.75rem);
+  display: grid;
+  place-items: center;
+}
+
+footer {
+  border-top: 1px solid var(--line, var(--color-base-content));
+}

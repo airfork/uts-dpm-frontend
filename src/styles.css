@@ -1,7 +1,14 @@
 @layer app, tailwind;
-@import 'tailwindcss';
+/* Keep docs, test reports and other workspace files out of utility detection. */
+@import 'tailwindcss' source('./');
 @import './fonts.css';
 @import './styles/toast.css';
+
+/* The overlay itself must never paint over the application. */
+.uts.cdk-overlay-container {
+  background: transparent;
+  min-height: 0;
+}
 
 /* Configure Tailwind's dark mode to respect data-theme attribute
    Dark mode applies when:

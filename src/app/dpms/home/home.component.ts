@@ -1,86 +1,145 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { first } from 'rxjs';
-import { UpperCasePipe } from '@angular/common';
-import { DpmService } from '../../services/dpm.service';
-import { StatCardComponent } from '../../ui/stat-card/stat-card.component';
-import { PointsPipe } from '../../shared/pipes/PointsPipe';
-import { BlockPipe } from '../../shared/pipes/BlockPipe';
-import { DataTableComponent } from '../../ui/data-table/data-table.component';
-import { TableColumn } from '../../ui/data-table/data-table.types';
-import HomeDpmDto from '../../models/home-dpm-dto';
-import { EmptyStateComponent } from '../../ui/empty-state/empty-state.component';
-import { PageHeaderComponent } from '../../ui/page-header/page-header.component';
-import { SkeletonComponent } from '../../ui/skeleton';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  Observable,
+  Subject,
+  catchError,
+  distinctUntilChanged,
+  filter,
+  map,
+  merge,
+  of,
+  startWith,
+  switchMap,
+} from 'rxjs';
+import { HistoryRow } from '../../models/history';
+import { AuthService } from '../../services/auth.service';
+import { HistoryService } from '../../services/history.service';
+import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
+import { LedgerComponent, LedgerRecord } from '../../ui/ledger/ledger.component';
+import { NoticeComponent } from '../../ui/notice/notice.component';
+import { easternDay, shiftDay } from '../../ui/service-date/service-day';
+
+const calendar = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' });
+const eastern = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short',
+});
+
+function record(row: HistoryRow): LedgerRecord {
+  const entered = new Date(row.createdAt);
+  const enteredDay = easternDay(entered);
+  const facts = [
+    { label: 'Group', value: row.groupName || 'Unavailable' },
+    {
+      label: 'Shift time',
+      value: row.startTime && row.endTime ? row.startTime + '–' + row.endTime : 'Unavailable',
+    },
+    { label: 'Location', value: row.location || 'Unavailable' },
+    { label: 'Entered', value: eastern.format(entered) },
+  ];
+  if (row.authorName) facts.push({ label: 'Submitted by', value: row.authorName });
+  if (row.source) facts.push({ label: 'Source', value: row.source });
+  return {
+    id: String(row.id),
+    reference: 'DPM-' + row.id,
+    name: row.typeName || 'Unavailable',
+    points: row.points,
+    block: row.block || 'Unavailable',
+    shiftDate: calendar.format(new Date(row.date)),
+    // An overnight shift can routinely be entered on the following service day.
+    enteredDate:
+      enteredDay > shiftDay(row.date, 1) ? calendar.format(new Date(enteredDay)) : undefined,
+    facts,
+    notes: row.notes ?? '',
+  };
+}
+
+function load<T>(request: Observable<T>) {
+  return request.pipe(
+    map((value) => {
+      if (value == null) throw new Error('Missing response');
+      return { status: 'ready' as const, value };
+    }),
+    catchError(() => of({ status: 'error' as const })),
+    startWith({ status: 'loading' as const })
+  );
+}
 
 @Component({
   selector: 'app-home',
   templateUrl: './home.component.html',
-  standalone: true,
-  imports: [
-    StatCardComponent,
-    PointsPipe,
-    BlockPipe,
-    UpperCasePipe,
-    DataTableComponent,
-    EmptyStateComponent,
-    PageHeaderComponent,
-    SkeletonComponent,
-  ],
+  styleUrl: './home.component.css',
+  imports: [LedgerComponent, SignedPointsPipe, NoticeComponent],
 })
 export class HomeComponent {
-  private dpmService = inject(DpmService);
-
-  private dpmsData = signal<HomeDpmDto[] | null>(null);
-  currentDpms = computed(() => this.dpmsData() ?? []);
-  isLoading = computed(() => this.dpmsData() === null);
-
-  expandedDpm = signal<HomeDpmDto | null>(null);
-  private _isInitialLoad = signal(true);
-
-  columns: TableColumn<HomeDpmDto>[] = [
-    { field: 'type', header: 'Type', headerClass: 'w-[60%]' },
-    { field: 'points', header: 'Points', headerClass: 'w-[15%]' },
-    { field: 'date', header: 'Date', headerClass: 'w-[25%]' },
-  ];
-
-  totalCount = computed(() => this.currentDpms()?.length ?? 0);
-
-  positivePoints = computed(() => {
-    const dpms = this.currentDpms();
-    if (!dpms) return 0;
-    return dpms.filter((d) => d.points > 0).reduce((sum, d) => sum + d.points, 0);
+  private readonly auth = inject(AuthService);
+  private readonly owner = this.auth.userData.accountId;
+  private readonly router = inject(Router);
+  private readonly service = inject(HistoryService);
+  private readonly links = inject(ActivatedRoute).queryParamMap.pipe(
+    map((params) => {
+      const ids = params.getAll('dpm');
+      return ids.length > 1 ? '' : (ids[0] ?? null);
+    }),
+    distinctUntilChanged()
+  );
+  readonly selected = toSignal(this.links, { requireSync: true });
+  readonly desktopSize = signal(10);
+  readonly role = computed(() => {
+    const user = this.auth.userData;
+    return user.accountId === this.owner && !user.changeRequired ? user.role : null;
   });
 
-  negativePoints = computed(() => {
-    const dpms = this.currentDpms();
-    if (!dpms) return 0;
-    return dpms.filter((d) => d.points < 0).reduce((sum, d) => sum + d.points, 0);
-  });
+  private readonly session = toObservable(this.role);
+  readonly retryBalance = new Subject<void>();
+  readonly retryHistory = new Subject<void>();
 
-  isExpanded(dpm: HomeDpmDto): boolean {
-    return this.expandedDpm() === dpm;
+  readonly balance = toSignal(
+    this.session.pipe(
+      switchMap((role) =>
+        role
+          ? this.retryBalance.pipe(
+              startWith(undefined),
+              switchMap(() => load(this.service.balance()))
+            )
+          : of(null)
+      )
+    )
+  );
+
+  // Recheck links even on browser Forward within this component. Returning to
+  // the collapsed list keeps the current ledger and its reading position.
+  readonly history = toSignal(
+    this.session.pipe(
+      switchMap((role) =>
+        role
+          ? merge(
+              this.retryHistory,
+              this.links.pipe(filter((id, index) => index === 0 || id !== null))
+            ).pipe(
+              switchMap(() =>
+                load(this.service.history().pipe(map(({ rows }) => rows.map(record))))
+              )
+            )
+          : of(null)
+      )
+    )
+  );
+
+  navigate(dpm: string | null) {
+    void this.router.navigate(['/'], { queryParams: { dpm }, replaceUrl: dpm === null });
   }
 
-  toggleExpand(dpm: HomeDpmDto): void {
-    if (this.expandedDpm() === dpm) {
-      this.expandedDpm.set(null);
-    } else {
-      this.expandedDpm.set(dpm);
-    }
-    // After first interaction, disable initial load animations
-    this._isInitialLoad.set(false);
-  }
-
-  isInitialLoad(): boolean {
-    return this._isInitialLoad();
-  }
-
-  constructor() {
-    this.dpmService
-      .getCurrentDpms()
-      .pipe(first())
-      .subscribe((dpms) => {
-        this.dpmsData.set(dpms);
-      });
+  switchAccount() {
+    if (!this.auth.logout()) return;
+    this.auth.remember(this.router.url, ['ADMIN', 'ANALYST', 'DRIVER', 'MANAGER', 'SUPERVISOR']);
+    void this.router.navigateByUrl('/login');
   }
 }

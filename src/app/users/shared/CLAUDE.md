@@ -1,10 +1,3 @@
 # Users Shared
 
-Shared types and utilities for user management features.
-
-## Files
-
-| File                  | What                                               | When to read                       |
-| --------------------- | -------------------------------------------------- | ---------------------------------- |
-| `confirm-box-info.ts` | Confirmation dialog configuration for user actions | User deletion/update confirmations |
-| `tab.types.ts`        | Tab configuration for user detail page             | User detail tabs                   |
+`tab.types.ts` defines the tabs for the directory, profile and DPM forms. Bulk jobs use their own admin route at `/users/point-balances`.

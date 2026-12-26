@@ -1,12 +1,10 @@
 import { Component, input, model, output } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { ModalComponent } from '../modal/modal.component';
-import { ButtonComponent } from '../button/button.component';
 
 @Component({
   selector: 'app-confirm-box',
   templateUrl: './confirm-box.component.html',
-  imports: [FormsModule, ModalComponent, ButtonComponent],
+  imports: [ModalComponent],
 })
 export class ConfirmBoxComponent {
   isOpen = model.required<boolean>();
@@ -19,6 +17,7 @@ export class ConfirmBoxComponent {
   confirmed = output<string>();
 
   confirm() {
+    if (!this.isOpen()) return;
     this.confirmed.emit(this.outputKey());
     this.isOpen.set(false);
 

@@ -1,0 +1,66 @@
+@let row = item().row;
+<app-modal [open]="true" (close)="closed.emit()">
+  <h2 modal-header>Verify account</h2>
+  <div modal-body class="stack">
+    <div>
+      <p>
+        <strong>{{ row.sourceName }}</strong> · WhenToWork #{{ row.employeeId }}
+      </p>
+      <p>{{ row.block }} · {{ row.start }}–{{ row.end }} · {{ row.location }}</p>
+      @if (row.person) {
+        <p>Linked to {{ identity(row.person) }}</p>
+      }
+      <p class="muted">
+        This match applies to {{ count() }} {{ count() === 1 ? 'shift' : 'shifts' }}. Once
+        submitted, the link will be used on future days.
+      </p>
+    </div>
+    @if (row.person) {
+      <button class="action outline" (click)="picked.emit(row.person)">
+        Confirm {{ identity(row.person) }}
+      </button>
+    } @else if (row.suggestions.length) {
+      <div>
+        <p class="muted">Suggested by name</p>
+        @for (person of row.suggestions; track person.id) {
+          <button class="action outline" (click)="picked.emit(person)">
+            Confirm {{ identity(person) }}
+          </button>
+        }
+      </div>
+    }
+    @if (!row.person || admin()) {
+      @if (loading()) {
+        <p role="status">Loading accounts…</p>
+      } @else if (failed()) {
+        <p role="alert">
+          Couldn’t load accounts. <button class="action" (click)="load()">Retry</button>
+        </p>
+      } @else {
+        <div>
+          <app-identity-lookup
+            label="DPM account"
+            inputId="account"
+            [searchIcon]="true"
+            [options]="options()"
+            placeholder="Search by name"
+            [ngModel]="selected()"
+            (ngModelChange)="selected.set($event)"
+          />
+          @if (person(); as choice) {
+            @if (row.person && row.person.id !== choice.id) {
+              <p>
+                Replace {{ identity(row.person) }} with {{ identity(choice) }} for this employee?
+              </p>
+            }
+            <button class="action primary" (click)="picked.emit(choice)">Confirm match</button>
+          }
+        </div>
+      }
+    }
+  </div>
+  <div modal-footer class="group between">
+    <button class="action" data-modal-cancel (click)="closed.emit()">Cancel</button>
+    <button class="action outline" (click)="picked.emit(null)">Neither / can’t verify</button>
+  </div>
+</app-modal>

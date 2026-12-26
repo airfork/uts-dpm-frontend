@@ -1,151 +1,123 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
-import { hasPermissions, authGuard, authChildGuard } from './auth.guard';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { authGuard, authChildGuard } from './auth.guard';
+import { authInterceptor } from './auth.interceptor.fn';
 import { AuthService } from '../services/auth.service';
-import { Roles } from './roles.types';
+import { NotificationService } from '../services/notification.service';
+import { environment } from '../../environments/environment';
 
-describe('AuthGuard', () => {
-  let authServiceSpy: jasmine.SpyObj<AuthService>;
-  let routerSpy: jasmine.SpyObj<Router>;
+@Component({ template: '' })
+class EmptyPageComponent {}
 
-  beforeEach(() => {
-    authServiceSpy = jasmine.createSpyObj('AuthService', ['isAuthenticated'], {
-      userData: {
-        role: 'ADMIN',
-        token: 'test-token',
-        exp: 9999999999,
-        username: 'admin@example.com',
-      },
-    });
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
+describe('Session guards', () => {
+  let harness: RouterTestingHarness;
+  let http: HttpTestingController;
+  const session = {
+    accountId: 12,
+    username: 'test@example.org',
+    name: 'T',
+    role: 'ADMIN',
+    changeRequired: false,
+  };
 
+  beforeEach(async () => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
-        { provide: AuthService, useValue: authServiceSpy },
-        { provide: Router, useValue: routerSpy },
+        provideRouter([
+          { path: 'login', component: EmptyPageComponent, canActivate: [authGuard] },
+          { path: 'passwordChange', component: EmptyPageComponent, canActivate: [authGuard] },
+          {
+            path: 'users',
+            canActivateChild: [authChildGuard],
+            children: [
+              { path: ':id', component: EmptyPageComponent, data: { allowedRoles: ['ADMIN'] } },
+            ],
+          },
+          {
+            path: 'dpm',
+            component: EmptyPageComponent,
+            canActivate: [authGuard],
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+            data: { allowedRoles: ['ADMIN', 'MANAGER'] },
+          },
+          { path: 'errors/403', component: EmptyPageComponent },
+          { path: 'approvals', component: EmptyPageComponent },
+        ]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+        { provide: NotificationService, useValue: {} },
       ],
     });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create();
+  });
+  afterEach(() => {
+    localStorage.clear();
+    http.verify();
   });
 
-  describe('hasPermissions', () => {
-    it('should return true when authenticated and has allowed role', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(true);
+  function storedToken() {
+    const payload = {
+      accountId: 12,
+      sub: session.username,
+      role: 'ADMIN',
+      exp: Math.floor(Date.now() / 1000) + 60,
+    };
+    localStorage.setItem('token', 'x.' + btoa(JSON.stringify(payload)) + '.x');
+    localStorage.setItem('role', 'ADMIN');
+    localStorage.setItem('exp', '9999999999');
+  }
 
-      TestBed.runInInjectionContext(() => {
-        const result = hasPermissions(['ADMIN', 'MANAGER'], '/dpm');
-        expect(result).toBe(true);
-      });
-    });
+  async function navigate(url: string, user = session) {
+    const navigation = harness.navigateByUrl(url);
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne(environment.baseUrl + '/auth/session').flush(user);
+    await navigation;
+    return TestBed.inject(Router).url;
+  }
 
-    it('should redirect to 403 when authenticated but role not allowed', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(true);
-
-      TestBed.runInInjectionContext(() => {
-        const result = hasPermissions(['MANAGER'], '/dpm');
-        expect(result).toBe(false);
-        expect(routerSpy.navigate).toHaveBeenCalledWith(['/errors/403']);
-      });
-    });
-
-    it('should redirect to home when authenticated user visits login', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(true);
-
-      TestBed.runInInjectionContext(() => {
-        const result = hasPermissions(['ADMIN'], '/login');
-        expect(result).toBe(false);
-        expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
-      });
-    });
-
-    it('should allow unauthenticated user to access login', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(false);
-
-      TestBed.runInInjectionContext(() => {
-        const result = hasPermissions([], '/login');
-        expect(result).toBe(true);
-      });
-    });
-
-    it('should redirect to login when not authenticated', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(false);
-
-      TestBed.runInInjectionContext(() => {
-        const result = hasPermissions(['ADMIN'], '/dpm');
-        expect(result).toBe(false);
-        expect(routerSpy.navigate).toHaveBeenCalledWith(['/login']);
-      });
-    });
+  it('checks even a cold child route against current server role', async () => {
+    storedToken();
+    expect(await navigate('/users/12', { ...session, role: 'DRIVER' })).toBe('/errors/403');
+    expect(TestBed.inject(AuthService).userData.role).toBe('DRIVER');
   });
 
-  describe('authGuard', () => {
-    it('should call hasPermissions with route data', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(true);
-
-      const route = {
-        data: { allowedRoles: ['ADMIN', 'MANAGER'] as Roles[] },
-      } as unknown as ActivatedRouteSnapshot;
-
-      const state = {
-        url: '/dpm',
-      } as RouterStateSnapshot;
-
-      TestBed.runInInjectionContext(() => {
-        const result = authGuard(route, state);
-        expect(result).toBe(true);
-      });
-    });
+  it('checks admin access when only the query changes', async () => {
+    storedToken();
+    expect(await navigate('/dpm')).toBe('/dpm');
+    expect(await navigate('/dpm?tab=edit', { ...session, role: 'MANAGER' })).toBe('/errors/403');
   });
 
-  describe('authChildGuard', () => {
-    it('should call hasPermissions with child route data', () => {
-      authServiceSpy.isAuthenticated.and.returnValue(true);
+  it('sends an anonymous deep link to sign-in even with /login in the query', async () => {
+    await harness.navigateByUrl('/dpm?next=/login');
+    expect(TestBed.inject(Router).url).toBe('/login');
+  });
 
-      const childRoute = {
-        data: { allowedRoles: ['ADMIN'] as Roles[] },
-      } as unknown as ActivatedRouteSnapshot;
+  it('rejects legacy tokens without account identity and retains the anonymous link', async () => {
+    localStorage.setItem(
+      'token',
+      'x.' + btoa(JSON.stringify({ role: 'ADMIN', exp: 9999999999 })) + '.x'
+    );
+    await harness.navigateByUrl('/users/12');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(localStorage.getItem('token')).toBeNull();
+    const auth = TestBed.inject(AuthService);
+    auth.login('test', 'pass').subscribe();
+    const payload = { accountId: 12, sub: session.username, role: 'ADMIN', exp: 9999999999 };
+    http
+      .expectOne(environment.baseUrl + '/auth/login')
+      .flush({ token: 'x.' + btoa(JSON.stringify(payload)) + '.x' });
+    http.expectOne(environment.baseUrl + '/auth/session').flush(session);
+    expect(auth.destination()).toBe('/users/12');
+  });
 
-      const state = {
-        url: '/users',
-      } as RouterStateSnapshot;
-
-      TestBed.runInInjectionContext(() => {
-        const result = authChildGuard(childRoute, state);
-        expect(result).toBe(true);
-      });
-    });
-
-    it('should deny access for unauthorized child route', () => {
-      // Create a new spy with DRIVER role for this test
-      const driverAuthServiceSpy = jasmine.createSpyObj('AuthService', ['isAuthenticated'], {
-        userData: {
-          role: 'DRIVER',
-          token: 'test-token',
-          exp: 9999999999,
-          username: 'driver@example.com',
-        },
-      });
-      driverAuthServiceSpy.isAuthenticated.and.returnValue(true);
-
-      TestBed.resetTestingModule();
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: AuthService, useValue: driverAuthServiceSpy },
-          { provide: Router, useValue: routerSpy },
-        ],
-      });
-
-      const childRoute = {
-        data: { allowedRoles: ['ADMIN'] as Roles[] },
-      } as unknown as ActivatedRouteSnapshot;
-
-      const state = {
-        url: '/users',
-      } as RouterStateSnapshot;
-
-      TestBed.runInInjectionContext(() => {
-        const result = authChildGuard(childRoute, state);
-        expect(result).toBe(false);
-      });
-    });
+  it('uses role landing for an already signed in login visit', async () => {
+    storedToken();
+    expect(await navigate('/login')).toBe('/approvals');
   });
 });

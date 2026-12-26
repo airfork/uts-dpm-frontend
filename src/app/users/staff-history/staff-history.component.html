@@ -1,0 +1,115 @@
+@if (active()) {
+  <section id="history" class="m3-workflow stack numbers" aria-labelledby="history-heading">
+    @let current = history();
+    @if (!admin) {
+      <div class="group between">
+        <a class="action" routerLink="/drivers">Back to My Drivers</a>
+        @if (current) {
+          <p>
+            Current balance <strong>{{ current.person.points | signedPoints }}</strong>
+          </p>
+        }
+      </div>
+      @if (current) {
+        <h1 class="identity">
+          {{ current.person.name }}
+          @if (current.person.distinguishingLabel) {
+            <small>{{ current.person.distinguishingLabel }}</small>
+          }
+        </h1>
+      }
+    }
+    <div class="group between">
+      <h2 id="history-heading">DPM history</h2>
+      @if (current) {
+        <button class="action outline" type="button" (click)="refresh()">Refresh history</button>
+      }
+    </div>
+    @if (failure() === 'unavailable') {
+      <app-notice message="This history is unavailable." [failure]="true">
+        @if (admin) {
+          <a class="action" routerLink="/users">Back to Users</a>
+        }
+      </app-notice>
+    } @else {
+      <div class="filters">
+        <div class="field">
+          <label for="history-search">Search DPMs</label>
+          <input
+            id="history-search"
+            #searchField
+            type="search"
+            class="control"
+            autocomplete="off"
+            placeholder="Type, block, location or reference"
+            [value]="search()"
+            (input)="filter(searchField.value, status())"
+          />
+        </div>
+        <div class="field">
+          <label for="history-status">Status</label>
+          <select
+            id="history-status"
+            #statusField
+            class="control"
+            [value]="status()"
+            (change)="filter(search(), statusField.value)"
+          >
+            <option value="">All statuses</option>
+            @for (option of statuses; track option) {
+              <option [value]="option" [selected]="status() === option">{{ option }}</option>
+            }
+          </select>
+        </div>
+        @if (search() || status()) {
+          <button type="button" class="action" (click)="filter('', '')">Clear filters</button>
+        }
+      </div>
+      @if (current) {
+        <app-ledger
+          [records]="records()"
+          [selectedId]="selected()"
+          (selectedIdChange)="navigate($event)"
+          [restoreId]="anchor()"
+          (positionChange)="anchor.set($event)"
+          [desktopSize]="desktopSize()"
+          [recheckPages]="true"
+          (pageRequest)="requestPage($event)"
+          [emptyMessage]="current.rows.length ? 'No matches.' : 'No DPMs.'"
+          [deferFocus]="receiptOpen() || retainFocus()"
+          [detailActions]="pending() || reversal() ? review : null"
+          backLabel="Back to DPM history"
+        />
+        <ng-template #review>
+          @if (reversal(); as command) {
+            <button
+              type="button"
+              class="action outline review"
+              (click)="reverseApproval.emit(command)"
+              (keydown)="
+                $event.repeat &&
+                  ($event.key === 'Enter' || $event.key === ' ') &&
+                  $event.preventDefault()
+              "
+            >
+              Reverse approval
+            </button>
+          } @else if (pending()) {
+            <a
+              class="action outline review"
+              routerLink="/approvals"
+              [queryParams]="{ dpm: selected() }"
+              >Review in Approvals</a
+            >
+          }
+        </ng-template>
+      } @else if (failure() === 'error') {
+        <app-notice message="We couldn’t load this DPM history." [failure]="true">
+          <button class="action outline" type="button" (click)="refresh()">Retry history</button>
+        </app-notice>
+      } @else {
+        <p role="status" class="muted">Loading DPM history…</p>
+      }
+    }
+  </section>
+}

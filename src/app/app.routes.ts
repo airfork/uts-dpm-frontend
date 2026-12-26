@@ -1,11 +1,8 @@
 import { Route } from '@angular/router';
+import { PREVIEW_ROUTES } from './preview.routes';
 
 export const APP_ROUTES: Route[] = [
-  {
-    path: 'design-preview',
-    loadComponent: () =>
-      import('./design-preview/design-preview.component').then((m) => m.DesignPreviewComponent),
-  },
+  ...PREVIEW_ROUTES,
   {
     path: 'users',
     loadChildren: () => import('./users/users.routes').then((m) => m.USERS_ROUTES),

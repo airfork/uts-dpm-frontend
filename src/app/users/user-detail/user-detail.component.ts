@@ -1,325 +1,292 @@
-import { Component, OnInit, signal, inject, computed } from '@angular/core';
-import { Location, NgClass, UpperCasePipe } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
-import GetUserDetailDto from '../../models/get-user-detail-dto';
-import { first, catchError, of } from 'rxjs';
+import { Component, DestroyRef, OnInit, signal, inject, computed, viewChild } from '@angular/core';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
+import GetUserDetailDto, { AccessTarget } from '../../models/get-user-detail-dto';
+import { first, Subject, takeUntil, finalize, Subscription, NEVER } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
+import { GenerateTitle } from '../../shared/title-helper';
 import { Title } from '@angular/platform-browser';
-import { NotificationService } from '../../services/notification.service';
-import DpmDetailDto from '../../models/dpm-detail-dto';
-import { DpmService } from '../../services/dpm.service';
-import { ApprovalsService } from '../../services/approvals.service';
 import { UserService } from '../../services/user.service';
 import { DetailTab } from '../shared/tab.types';
-import {
-  DETAIL_DELETE_MESSAGE,
-  DETAIL_EMAIL_MESSAGE,
-  DETAIL_RESET_MESSAGE,
-  DetailOutputKey,
-} from '../shared/confirm-box-info';
 import { AuthService } from '../../services/auth.service';
-import { DataTableComponent } from '../../ui/data-table/data-table.component';
-import { TableColumn, LazyLoadEvent } from '../../ui/data-table/data-table.types';
-import { FormsModule } from '@angular/forms';
-import { UserFormComponent } from '../user-form/user-form.component';
+import { BalanceComponent } from '../balance/balance.component';
+import { StaffHistoryComponent } from '../staff-history/staff-history.component';
+import { isReviewer, UserFormComponent } from '../user-form/user-form.component';
 import { ConfirmBoxComponent } from '../../ui/confirm-box/confirm-box.component';
-import { BlockPipe } from '../../shared/pipes/BlockPipe';
-import { PointsPipe } from '../../shared/pipes/PointsPipe';
-import { PageHeaderComponent } from '../../ui/page-header/page-header.component';
-import { EmptyStateComponent } from '../../ui/empty-state/empty-state.component';
-import { SkeletonComponent } from '../../ui/skeleton';
 
 @Component({
   selector: 'app-user-detail',
   templateUrl: './user-detail.component.html',
   styleUrls: ['./user-detail.component.css'],
   imports: [
-    FormsModule,
-    NgClass,
-    UpperCasePipe,
+    RouterLink,
     UserFormComponent,
     ConfirmBoxComponent,
-    BlockPipe,
-    PointsPipe,
-    DataTableComponent,
-    PageHeaderComponent,
-    EmptyStateComponent,
-    SkeletonComponent,
+    StaffHistoryComponent,
+    BalanceComponent,
   ],
+  host: {
+    '(document:visibilitychange)': 'resume()',
+    '(window:pagehide)': '$event.persisted && clearProfile()',
+    '(window:pageshow)': '$event.persisted && restore()',
+  },
 })
 export class UserDetailComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly accountChanged = new Subject<void>();
+  private readonly cancelReview = new Subject<void>();
+  private readonly profileForm = viewChild(UserFormComponent);
+  private readonly accessTarget = signal<AccessTarget | undefined>(undefined);
+  private profileRequest?: Subscription;
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  private location = inject(Location);
   private userService = inject(UserService);
   private titleService = inject(Title);
-  private notificationService = inject(NotificationService);
-  private dpmService = inject(DpmService);
-  private approvalsService = inject(ApprovalsService);
   private authService = inject(AuthService);
 
-  private lastLazyLoadEvent?: LazyLoadEvent;
-  private readonly PAGE_SIZE = 10;
-
-  userId = signal('');
-  isInitialLoad = signal(true);
-
-  columns: TableColumn<DpmDetailDto>[] = [
-    { field: 'type', header: 'Type', headerClass: 'w-[50%]' },
-    { field: 'date', header: 'Date', headerClass: 'w-[25%]' },
-    { field: 'status', header: 'Status', headerClass: 'w-[25%]' },
-  ];
-  loadingDpms = signal(false);
-  totalRecords = signal(0);
-  activeTabName = signal<string>('info');
-  activeTabIndex = signal(0);
-
-  // Pagination computed signals
-  currentPage = computed(() => {
-    if (!this.lastLazyLoadEvent) return 0;
-    return Math.floor(this.lastLazyLoadEvent.first / this.lastLazyLoadEvent.rows);
+  private readonly owner = this.authService.userData.accountId;
+  readonly authorized = computed(() => {
+    const identity = this.authService.userData;
+    return (
+      identity.accountId === this.owner && identity.role === 'ADMIN' && !identity.changeRequired
+    );
   });
-  totalPages = computed(() => Math.ceil(this.totalRecords() / this.PAGE_SIZE));
+  readonly userId = signal('');
+  readonly personId = computed(() => Number(this.userId()));
+  readonly user = signal<GetUserDetailDto | null>(null);
+  readonly unavailable = signal(false);
+  readonly reviewer = computed(() => isReviewer(this.user()?.role ?? ''));
+  readonly activeTabName = signal<DetailTab>('info');
+  readonly balanceContext = signal('');
+  readonly historyVersion = signal(0);
+  readonly reviewDraft = signal(false);
+  readonly profileOutdated = signal(false);
+  readonly tabs = [
+    { key: 'info', label: 'Info' },
+    { key: 'dpms', label: 'DPMs' },
+    { key: 'detail-actions', label: 'Actions' },
+  ] as const;
 
-  user = signal<GetUserDetailDto | null>(null);
-  dpms = signal<DpmDetailDto[]>([]);
   confirmModalOpen = signal(false);
   modalMessage = signal('');
-  outputKey = signal<DetailOutputKey>('email');
 
-  // Expandable row state
-  expandedDpmId = signal<number | null>(null);
+  readonly accessLabel = computed(() =>
+    (this.accessTarget()?.kind ?? this.user()?.accessKind) === 'SETUP'
+      ? 'Resend setup link'
+      : 'Send reset link'
+  );
+  readonly loadingProfile = signal(false);
+  readonly checkingScope = signal(false);
+  readonly sendingAccess = signal(false);
+  readonly accessBusy = computed(
+    () => this.loadingProfile() || this.sendingAccess() || !!this.profileForm()?.waiting()
+  );
+  readonly accessStatus = signal('');
+  readonly accessError = signal('');
 
   ngOnInit() {
-    this.route.params.pipe(first()).subscribe((value) => {
-      const { id } = value as { id: string };
-      // Set userId immediately so it's available for tab activation
+    this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ id }) => {
       this.userId.set(id);
-
-      this.userService
-        .getUser(id)
-        .pipe(first())
-        .subscribe((user) => {
-          this.user.set(user);
-          this.setTitle();
-        });
-
-      // Check for tab query param after userId is set
-      const tab = this.route.snapshot.queryParamMap.get('tab') as DetailTab;
-      if (tab) this.activateTab(tab);
+      this.restore();
+    });
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.showTab(params);
     });
   }
 
-  toggleExpand(dpm: DpmDetailDto) {
-    if (this.expandedDpmId() === dpm.id) {
-      this.expandedDpmId.set(null);
-    } else {
-      this.expandedDpmId.set(dpm.id);
-    }
+  resume() {
+    if (document.hidden || !this.user()) return;
+    if (!this.authorized()) return this.clearProfile();
+    this.closeConfirmation();
+    this.loadProfile('resume');
   }
 
-  isExpanded(dpm: DpmDetailDto): boolean {
-    return this.expandedDpmId() === dpm.id;
+  restore() {
+    this.clearProfile();
+    if (
+      !this.authorized() ||
+      !/^[1-9]\d*$/.test(this.userId()) ||
+      !Number.isSafeInteger(this.personId())
+    )
+      return;
+    this.unavailable.set(false);
+    this.loadProfile('initial');
   }
 
-  getStatusLabel(dpm: DpmDetailDto): string {
-    // Check for "invisible" in status (e.g., "Approved; invisible to driver")
-    if (dpm.status.toLowerCase().includes('invisible')) {
-      return 'Hidden';
-    }
-    return dpm.status;
+  clearProfile() {
+    this.accountChanged.next();
+    this.closeConfirmation();
+    this.user.set(null);
+    this.unavailable.set(true);
+    this.profileOutdated.set(false);
+    this.reviewDraft.set(false);
+    this.titleService.setTitle(GenerateTitle('User Details'));
+    this.accessStatus.set('');
+    this.accessError.set('');
   }
 
-  getStatusClasses(dpm: DpmDetailDto): string {
-    // Check for "invisible" status first (e.g., "Approved; invisible to driver")
-    if (dpm.status.toLowerCase().includes('invisible')) {
-      return 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400';
-    }
-    switch (dpm.status) {
-      case 'Approved':
-        return 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400';
-      case 'Pending':
-        return 'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400';
-      case 'Denied':
-        return 'bg-error-100 text-error-700 dark:bg-error-900/30 dark:text-error-400';
-      case 'Not looked at':
-        return 'bg-info-100 text-info-700 dark:bg-info-900/30 dark:text-info-400';
-      default:
-        return 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400';
-    }
+  profileSaved(id: string) {
+    if (id !== this.userId()) return;
+    this.closeConfirmation();
+    this.accessStatus.set('');
+    this.accessError.set('');
+    this.loadProfile('edited');
   }
 
-  denyDpm(dpm: DpmDetailDto, event: Event) {
-    event.stopPropagation();
-    this.expandedDpmId.set(null);
-
-    this.approvalsService
-      .denyDpm(dpm.id)
-      .pipe(first())
-      .subscribe(() => {
-        this.notificationService.showSuccess('DPM has been denied', 'Success');
-        this.lazyLoadEvent(this.lastLazyLoadEvent!);
-      });
+  balanceChanged() {
+    this.historyVersion.update((version) => version + 1);
+    this.checkProfile();
   }
 
-  activateTab(tab: DetailTab | string) {
-    this.activeTabName.set(tab);
-    this.saveTabInUrl(tab as DetailTab);
-
-    const tabs = ['info', 'dpms', 'detail-actions'];
-    const tabIndex = tabs.indexOf(tab);
-    if (tabIndex !== -1) {
-      this.onTabChange(tabIndex);
-    }
+  checkProfile() {
+    this.closeConfirmation();
+    this.profileOutdated.set(true);
+    this.loadProfile('recheck');
   }
 
-  onTabChange(index: number): void {
-    this.activeTabIndex.set(index);
-
-    if (index === 1 && this.dpms().length === 0 && !this.loadingDpms()) {
-      this.lazyLoadEvent({ first: 0, rows: 10 });
-    }
-  }
-
-  lazyLoadEvent(event: LazyLoadEvent) {
-    this.lastLazyLoadEvent = event;
-    this.loadingDpms.set(true);
-    const size = event.rows;
-    const page = event.first / size;
-
-    this.dpmService
-      .getAllForUser(this.userId(), page, size)
+  private loadProfile(reason: 'initial' | 'edited' | 'review' | 'conflict' | 'resume' | 'recheck') {
+    const id = this.userId();
+    this.profileRequest?.unsubscribe();
+    this.loadingProfile.set(true);
+    this.checkingScope.set(reason === 'resume');
+    this.profileRequest = this.userService
+      .getUser(id)
       .pipe(
         first(),
-        catchError(() => {
-          this.loadingDpms.set(false);
-          this.notificationService.showError('Failed to load DPMs');
-          return of({ content: [], totalElements: 0 });
+        takeUntil(this.accountChanged),
+        takeUntil(reason === 'review' ? this.cancelReview : NEVER),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.loadingProfile.set(false);
+          this.checkingScope.set(false);
         })
       )
-      .subscribe((pageData) => {
-        this.dpms.set(pageData.content);
-        this.totalRecords.set(pageData.totalElements);
-        this.loadingDpms.set(false);
-        // Disable initial load animation after first data load
-        setTimeout(() => this.isInitialLoad.set(false), 500);
+      .subscribe({
+        next: (user) => {
+          this.reviewDraft.set(this.profileOutdated());
+          this.profileOutdated.set(false);
+          this.user.set(user);
+          if (reason === 'review') this.openAccessConfirmation(id, user);
+          if (reason === 'conflict') {
+            this.accessError.set(
+              'The account changed. Review the updated details before requesting another link.'
+            );
+          }
+        },
+        error: (error: HttpErrorResponse) => {
+          if (reason === 'initial' || reason === 'resume' || [401, 403, 404].includes(error.status))
+            this.clearProfile();
+          else this.closeConfirmation();
+        },
       });
   }
 
-  // Mobile pagination methods
-  goToNextPage() {
-    if (this.currentPage() < this.totalPages() - 1) {
-      this.isInitialLoad.set(true);
-      this.lazyLoadEvent({
-        first: (this.currentPage() + 1) * this.PAGE_SIZE,
-        rows: this.PAGE_SIZE,
-      });
+  activateTab(tab: DetailTab) {
+    if (tab === this.activeTabName()) return;
+    this.closeConfirmation();
+    this.saveTabInUrl(tab);
+  }
+
+  private showTab(params: ParamMap) {
+    const value = params.get('tab');
+    const tab =
+      params.has('dpm') || value === 'dpms' ? 'dpms' : value === 'detail-actions' ? value : 'info';
+    this.balanceContext.set(tab + ':' + JSON.stringify(params.getAll('dpm')));
+    if (this.activeTabName() !== tab) {
+      this.closeConfirmation();
+      this.activeTabName.set(tab);
     }
   }
 
-  goToPrevPage() {
-    if (this.currentPage() > 0) {
-      this.isInitialLoad.set(true);
-      this.lazyLoadEvent({
-        first: (this.currentPage() - 1) * this.PAGE_SIZE,
-        rows: this.PAGE_SIZE,
-      });
-    }
+  moveTab(event: KeyboardEvent, index: number) {
+    const count = this.tabs.length;
+    const next = {
+      ArrowLeft: (index + count - 1) % count,
+      ArrowRight: (index + 1) % count,
+      Home: 0,
+      End: count - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const parent = (event.currentTarget as HTMLElement).parentElement;
+    parent?.querySelectorAll('button')[next].focus();
+    this.activateTab(this.tabs[next].key);
   }
 
-  handleConfirmEvent($event: string) {
-    switch ($event as DetailOutputKey) {
-      case 'delete':
-        this.deleteUser();
-        break;
-      case 'email':
-        this.sendPointsBalanceEmail();
-        break;
-      case 'reset':
-        this.resetPassword();
-        break;
-      default:
-        console.warn('Unknown user detail output key: ' + $event);
-    }
+  closeConfirmation() {
+    this.cancelReview.next();
+    this.confirmModalOpen.set(false);
+    this.accessTarget.set(undefined);
+    this.modalMessage.set('');
   }
 
-  deleteUserClick() {
-    // shouldn't happen, but just in case
-    if (this.viewingSelf()) {
-      this.notificationService.showWarning("You can't delete yourself -_-");
+  reviewAccess() {
+    if (this.accessBusy() || this.confirmModalOpen() || this.activeTabName() !== 'detail-actions')
+      return;
+    this.accessStatus.set('');
+    this.accessError.set('');
+    this.loadProfile('review');
+  }
+
+  private openAccessConfirmation(id: string, user: GetUserDetailDto) {
+    if (this.activeTabName() !== 'detail-actions' || this.confirmModalOpen()) return;
+    const { email, accessKind: kind } = user;
+    if (!email?.trim() || (kind !== 'SETUP' && kind !== 'RESET')) {
+      this.accessError.set(
+        'Account access details are unavailable. Review the profile and try again.'
+      );
       return;
     }
-    this.modalMessage.set(DETAIL_DELETE_MESSAGE);
-    this.outputKey.set('delete');
-    this.confirmModalOpen.set(true);
-  }
-
-  sendEmailClick() {
-    this.modalMessage.set(DETAIL_EMAIL_MESSAGE);
-    this.outputKey.set('email');
-    this.confirmModalOpen.set(true);
-  }
-
-  resetClick() {
-    this.modalMessage.set(DETAIL_RESET_MESSAGE);
-    this.outputKey.set('reset');
+    this.accessTarget.set({ id, email, kind });
+    const explanation =
+      kind === 'SETUP'
+        ? 'The optional setup link expires in seven days.'
+        : 'The reset link expires in one hour. The current password works until a new one is saved.';
+    this.modalMessage.set(`Email ${user.firstname} ${user.lastname} at ${email}? ${explanation}`);
     this.confirmModalOpen.set(true);
   }
 
   viewingSelf(): boolean {
-    const user = this.user();
-    if (!user) return false;
-
-    return (
-      this.authService.userData.username.toLowerCase().trim() === user.email.toLowerCase().trim()
-    );
-  }
-
-  goBack(): void {
-    this.location.back();
-  }
-
-  private setTitle() {
-    const user = this.user();
-    if (!user) return;
-    this.titleService.setTitle(
-      `${this.titleService.getTitle()} (${user.firstname} ${user.lastname})`
-    );
+    return this.authService.userData.accountId === Number(this.userId());
   }
 
   private saveTabInUrl(tab: DetailTab) {
-    // update query param to save tab state
-    // need to set title in callback as it gets reset
-    this.router
-      .navigate(['.'], {
-        relativeTo: this.route,
-        queryParams: { tab },
-        replaceUrl: true,
-      })
-      .then(() => this.setTitle());
+    void this.router.navigate(['/users', this.userId()], {
+      queryParams: { tab },
+      replaceUrl: true,
+    });
   }
 
-  private deleteUser() {
+  protected queueAccessEmail() {
+    const target = this.accessTarget();
+    if (!target || target.id !== this.userId() || this.accessBusy()) return;
+    this.accessTarget.set(undefined);
+    this.sendingAccess.set(true);
     this.userService
-      .deleteUser(this.userId())
-      .pipe(first())
-      .subscribe(() => {
-        this.router
-          .navigate(['/users'])
-          .then(() => this.notificationService.showSuccess('User has been deleted'));
+      .queueAccessEmail(target)
+      .pipe(
+        first(),
+        takeUntil(this.accountChanged),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.sendingAccess.set(false))
+      )
+      .subscribe({
+        next: () =>
+          this.accessStatus.set(
+            target.kind === 'SETUP' ? 'Setup email queued.' : 'Reset email queued.'
+          ),
+        error: (error: HttpErrorResponse) => {
+          if ([401, 403, 404].includes(error.status)) this.clearProfile();
+          else if (error.status === 409) {
+            this.loadProfile('conflict');
+          } else if (error.status === 429) {
+            this.accessError.set('Too many requests. Try again later.');
+          } else {
+            this.accessError.set(
+              'We could not confirm whether the email was queued. Check before trying again.'
+            );
+          }
+        },
       });
-  }
-
-  private sendPointsBalanceEmail() {
-    this.userService
-      .sendPointsBalance(this.userId())
-      .pipe(first())
-      .subscribe(() => this.notificationService.showSuccess('Email sent'));
-  }
-
-  private resetPassword() {
-    this.userService
-      .resetPassword(this.userId())
-      .pipe(first())
-      .subscribe(() => this.notificationService.showSuccess("User's password has been reset"));
   }
 }

@@ -1,0 +1,39 @@
+main {
+  max-width: 60rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+
+.receipt {
+  padding-block: var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+h2 {
+  scroll-margin-block-start: 7rem;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control);
+  border-bottom: 1px solid var(--line);
+  padding-block: var(--space-2);
+}
+
+.line .muted {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+label.line:has(input:enabled) {
+  cursor: pointer;
+}
+
+.line input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--primary);
+}

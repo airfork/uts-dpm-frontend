@@ -133,51 +133,6 @@ describe('DpmService', () => {
     });
   });
 
-  describe('create', () => {
-    it('should send POST request with DPM data', () => {
-      const newDpm = {
-        driver: 'John Doe',
-        date: '2024-01-15',
-        type: 1,
-        block: 'A1',
-        location: 'Main Station',
-        startTime: '08:00',
-        endTime: '16:00',
-        notes: 'Good work',
-      };
-
-      service.create(newDpm).subscribe();
-
-      const req = httpMock.expectOne(BASE_URL);
-      expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual(newDpm);
-      req.flush(null);
-    });
-
-    it('should call error service on failure', () => {
-      const newDpm = {
-        driver: 'John Doe',
-        date: '2024-01-15',
-        type: 1,
-        block: 'A1',
-        location: 'Main Station',
-        startTime: '08:00',
-        endTime: '16:00',
-      };
-
-      service.create(newDpm).subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain('create the DPM');
-          expect(errorServiceSpy.errorResponse).toHaveBeenCalled();
-        },
-      });
-
-      const req = httpMock.expectOne(BASE_URL);
-      req.flush({ message: 'Validation error' }, { status: 400, statusText: 'Bad Request' });
-    });
-  });
-
   describe('getAllForUser', () => {
     it('should fetch paginated DPMs for a user', () => {
       const userId = '123';
@@ -285,36 +240,26 @@ describe('DpmService', () => {
     });
   });
 
-  describe('updateDpmGroups', () => {
-    it('should send PUT request with updated groups', () => {
-      const updatedGroups = [
-        {
-          groupName: 'Updated Punctuality',
-          dpms: [{ dpmType: 'On Time', points: 10 }],
-        },
-      ];
+  it('never mutates the legacy list and exposes the stale review response', () => {
+    const base = { revision: 1, groups: [], colors: [], orphans: [] };
+    const input = { revision: 1, groups: [], base };
+    service.registerCatalog('test', input).subscribe({
+      next: () => fail('Expected conflict'),
+      error: (e) => expect(e.status).toBe(412),
+    });
+    const req = httpMock.expectOne(BASE_URL + '/catalog/requests');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ requestId: 'test', input });
+    req.flush(null, { status: 412, statusText: 'Stale' });
+  });
 
-      service.updateDpmGroups(updatedGroups).subscribe();
-
-      const req = httpMock.expectOne(BASE_URL + '/list');
-      expect(req.request.method).toBe('PUT');
-      expect(req.request.body).toEqual(updatedGroups);
+  it('uses an empty body with the same review ID for execute, cancel and acknowledge', () => {
+    for (const action of ['execute', 'cancel', 'ack'] as const) {
+      service.resolveCatalog('request', action).subscribe();
+      const req = httpMock.expectOne(BASE_URL + '/catalog/requests/request/' + action);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toBeNull();
       req.flush(null);
-    });
-
-    it('should call error service on failure', () => {
-      const updatedGroups = [{ groupName: 'Test', dpms: [] }];
-
-      service.updateDpmGroups(updatedGroups).subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain('update the DPM types');
-          expect(errorServiceSpy.errorResponse).toHaveBeenCalled();
-        },
-      });
-
-      const req = httpMock.expectOne(BASE_URL + '/list');
-      req.flush({ message: 'Validation error' }, { status: 400, statusText: 'Bad Request' });
-    });
+    }
   });
 });

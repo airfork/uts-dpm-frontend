@@ -1,61 +1,77 @@
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { catchError, Observable, retry } from 'rxjs';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { map, of, switchMap } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { ErrorService } from './error.service';
-import ApprovalDpmPage from '../models/approval-dpm-page';
+import { DecisionInput, DecisionReceipt, ReviewQueue } from '../models/review';
 
-const BASE_URL = environment.baseUrl + '/dpms';
+const api = environment.baseUrl + '/dpms';
+const decisions = api + '/decisions/';
+const options = { timeout: 20000 };
 
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class ApprovalsService {
-  private http = inject(HttpClient);
-  private errorService = inject(ErrorService);
+  private readonly http = inject(HttpClient);
 
-  getApprovalDpms(page: number, size: number): Observable<ApprovalDpmPage> {
-    return this.http.get<ApprovalDpmPage>(`${BASE_URL}/approvals?page=${page}&size=${size}`).pipe(
-      catchError((error: HttpErrorResponse) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong when trying to get the unapproved dpm list'
-        );
-      })
+  queue() {
+    return this.http.get<ReviewQueue>(api + '/queue', options);
+  }
+
+  outstanding() {
+    return this.http.get<DecisionReceipt[]>(decisions + 'outstanding', options);
+  }
+
+  submit(id: string, action: DecisionInput) {
+    return this.http.post<DecisionReceipt>(decisions + id + '/register', action, options).pipe(
+      map(validate(id, action, true)),
+      switchMap((receipt) =>
+        receipt.requestId === id && receipt.status === 'REGISTERED'
+          ? this.execute(id, action)
+          : of(receipt)
+      )
     );
   }
 
-  updatePoints(id: number, points: number): Observable<void> {
-    return this.http.patch<void>(`${BASE_URL}/${id}`, { points: points }).pipe(
-      catchError((error) => {
-        return this.errorService.errorResponse(
-          error,
-          "Something went wrong when trying to update the user's points"
-        );
-      })
-    );
+  execute(id: string, action: DecisionInput) {
+    return this.http
+      .post<DecisionReceipt>(decisions + id + '/execute', null, options)
+      .pipe(map(validate(id, action)));
   }
 
-  approveDpm(id: number): Observable<void> {
-    return this.http.patch<void>(`${BASE_URL}/${id}`, { approved: true }).pipe(
-      retry(2),
-      catchError((error) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to approve the dpm'
-        );
-      })
-    );
+  check(id: string, action: DecisionInput) {
+    return this.http
+      .get<DecisionReceipt>(decisions + id, options)
+      .pipe(map(validate(id, action, true)));
   }
 
-  denyDpm(id: number): Observable<void> {
-    return this.http.patch<void>(`${BASE_URL}/${id}`, { ignored: true }).pipe(
-      catchError((error) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to deny the dpm'
-        );
-      })
-    );
+  acknowledge(id: string) {
+    return this.http.post<void>(decisions + id + '/acknowledge', null, options);
   }
+}
+
+// Only an exact echo of the frozen action can authorize execution or advance the queue.
+function validate(id: string, expected: DecisionInput, allowOriginal = false) {
+  return (receipt: DecisionReceipt) => {
+    const actual = receipt?.action;
+    if (
+      !actual ||
+      !receipt.requestId ||
+      !['REGISTERED', 'APPLIED', 'REJECTED'].includes(receipt.status) ||
+      actual.eventId !== expected.eventId ||
+      actual.recipientId !== expected.recipientId ||
+      !['APPROVE', 'DENY'].includes(actual.decision)
+    )
+      throw new Error('Unconfirmed decision');
+    // A second tab may have won registration. Its action is for review only.
+    if (allowOriginal && receipt.requestId !== id) return receipt;
+    if (
+      receipt.requestId !== id ||
+      actual.eventRevision !== expected.eventRevision ||
+      actual.accountRevision !== expected.accountRevision ||
+      actual.agedOut !== expected.agedOut ||
+      actual.decision !== expected.decision ||
+      (actual.proposedPoints ?? undefined) !== expected.proposedPoints
+    )
+      throw new Error('Unconfirmed decision');
+    return receipt;
+  };
 }

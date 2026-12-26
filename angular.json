@@ -28,10 +28,19 @@
             "inlineStyleLanguage": "css",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/apple-touch-icon.png",
+              "src/favicon-16x16.png",
+              "src/favicon-32x32.png",
+              "src/assets",
+              {
+                "glob": "OFL.txt",
+                "input": "docs/design-system",
+                "output": "/assets/source-sans-3/"
+              }
             ],
             "styles": [
               "src/styles.css",
+              "docs/design-system/system.css",
               {
                 "input": "node_modules/primeicons/primeicons.css",
                 "bundleName": "prime-icons",
@@ -49,10 +58,7 @@
               "includePaths": [
                 "src/styles"
               ]
-            },
-            "allowedCommonJsDependencies": [
-              "file-saver"
-            ]
+            }
           },
           "configurations": {
             "production": {
@@ -80,7 +86,13 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true,
-              "namedChunks": true
+              "namedChunks": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/preview.routes.ts",
+                  "with": "src/app/preview.routes.development.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -113,10 +125,16 @@
             "inlineStyleLanguage": "css",
             "assets": [
               "src/favicon.ico",
-              "src/assets"
+              "src/assets",
+              {
+                "glob": "OFL.txt",
+                "input": "docs/design-system",
+                "output": "/assets/source-sans-3/"
+              }
             ],
             "styles": [
               "src/styles.css",
+              "docs/design-system/system.css",
               {
                 "input": "node_modules/primeicons/primeicons.css",
                 "bundleName": "prime-icons",

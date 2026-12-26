@@ -1,0 +1,25 @@
+form {
+  max-width: 60rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.fields .employment {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control);
+  margin: 1.875rem 0 0;
+}
+.employment input {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+@media (max-width: 36rem) {
+  .fields .employment {
+    margin-top: 0;
+  }
+}

@@ -1,0 +1,140 @@
+:host {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+header {
+  background: var(--navy);
+  color: var(--on-navy);
+}
+.masthead,
+.tools,
+nav,
+.section,
+a,
+button,
+.active {
+  display: flex;
+  align-items: center;
+}
+.masthead {
+  max-width: 75rem;
+  margin: auto;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+}
+.masthead > strong {
+  font-size: var(--heading);
+}
+nav,
+.section {
+  position: relative;
+}
+a,
+button,
+.active {
+  font-weight: 600;
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+}
+a,
+button {
+  cursor: pointer;
+}
+nav > a,
+.section > button,
+nav > .active {
+  min-height: 3.5rem;
+}
+a:hover,
+button:hover,
+button[aria-expanded='true'] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+:is(a, button):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+.disclosure::after {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: 0 0 0.2rem 0.55rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.active,
+nav > [aria-current] {
+  box-shadow: inset 0 -3px var(--orange);
+}
+.panel {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  right: 0;
+  display: grid;
+  width: min(14rem, 100vw - 2rem);
+  max-height: calc(100dvh - 7rem);
+  overflow-y: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-menu);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.panel [aria-current] {
+  background: var(--selected);
+  font-weight: 700;
+}
+.account {
+  width: min(19rem, 100vw - 2rem);
+}
+.identity,
+.mobile > strong {
+  display: grid;
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.identity span {
+  font-size: var(--small);
+  color: var(--muted);
+}
+.mobile {
+  left: 0;
+}
+@media (max-width: 56rem) {
+  .masthead {
+    flex-wrap: wrap;
+  }
+  nav {
+    width: 100%;
+  }
+  nav > a,
+  .section > button,
+  nav > .active {
+    min-height: var(--target);
+  }
+}
+@media (max-width: 37rem) {
+  .mobile {
+    width: 100%;
+  }
+  .section > button {
+    padding-inline: var(--space-2);
+  }
+}
+@media (max-height: 26rem) {
+  :host {
+    position: relative;
+  }
+}
+@media (forced-colors: active) {
+  .active,
+  [aria-current] {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+}

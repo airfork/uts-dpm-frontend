@@ -1,4 +1,4 @@
-import { Component, signal, inject } from '@angular/core';
+import { Component, DestroyRef, signal, inject } from '@angular/core';
 import {
   AbstractControl,
   FormControl,
@@ -8,19 +8,40 @@ import {
 } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { NgClass } from '@angular/common';
+import { PasswordFieldComponent } from '../password-field.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-login',
   templateUrl: './login.component.html',
-  imports: [NgClass, ReactiveFormsModule],
+  imports: [PasswordFieldComponent, ReactiveFormsModule, RouterLink],
+  styles: `
+    .heading {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--space-3);
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      padding-bottom: var(--space-3);
+    }
+    .fleet {
+      width: min(8rem, 42%);
+    }
+  `,
 })
 export class LoginComponent {
-  private authService = inject(AuthService);
+  readonly auth = inject(AuthService);
   private notificationService = inject(NotificationService);
   private router = inject(Router);
+
+  private destroyRef = inject(DestroyRef);
+  readonly saved =
+    (this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation())?.extras.info ===
+    'password-saved';
 
   loginFormGroup = new FormGroup({
     username: new FormControl('', [Validators.required]),
@@ -32,23 +53,30 @@ export class LoginComponent {
   showPassword = signal(false);
 
   onSubmit() {
+    if (this.loading() || this.loginFormGroup.invalid) return;
     this.loading.set(true);
     const values = this.loginFormGroup.value;
-    this.authService.login(values.username!, values.password!).subscribe({
-      next: ({ token }) => {
-        this.authService.saveToken(token);
-        this.loginFormGroup.reset();
-        this.router.navigate(['/']);
-      },
-      error: (error: HttpErrorResponse) => {
-        this.loading.set(false);
-        if (error.status === 401) this.badCredentials.set(true);
-        else {
-          console.error(error);
-          this.notificationService.showError('Something went wrong, please try again', 'Error');
-        }
-      },
-    });
+    this.auth
+      .login(values.username!, values.password!)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.loginFormGroup.reset();
+          this.router.navigateByUrl(this.auth.destination());
+        },
+        error: (error: HttpErrorResponse) => {
+          this.loading.set(false);
+          if (error.status === 401) {
+            this.badCredentials.set(true);
+            document.getElementById('password')?.focus();
+          } else {
+            this.notificationService.showError(
+              'We couldn’t sign you in. Please try again.',
+              'Error'
+            );
+          }
+        },
+      });
   }
 
   getUsernameValidationMessages(): string {

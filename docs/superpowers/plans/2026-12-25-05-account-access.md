@@ -1,0 +1,23 @@
+# Milestone 4A · Account access and dependency updates
+
+Start on airfork/redesign at Angular 06ceaf0 and Spring 58091fd. Follow docs/WORKFLOWS.md, DESIGN.md and HANDOFF.md. Use the paired PostgreSQL test and mailbox only. No deployment, PR or live operations.
+
+## Contract
+
+POST /api/auth/access/request {email} always 202 with no body on valid requests including unknown, disabled and throttled accounts. Comparable timing with async mail and bounded, durable per-address and aggregate throttling. Handle ambiguous email safely. POST /api/auth/access/check {token} returns 200 {kind:"SETUP"|"RESET"} or 410. POST /api/auth/access/save {token,password} returns 204, 410 or 422 (8+ characters and at most 72 UTF-8 bytes). Exact public POST allowlist ignores bearer. No account creation. Use /access#token=<base64url> in mail. Keep token out of logs, HTTP URLs, storage, analytics, redirect state and errors. Scrub fragment on capture. Request page /forgot. Retain safe same-tab return intent through login. Never derive recovery target from logged-in account.
+
+POST /api/users/{id}/access {email,kind} admin only, current target and kind required, 202 queued, 409 stale, 429 limited. GET /api/users/{id} adds accessKind and addressRevision. PATCH sends only edited fields and requires the reviewed addressRevision for an email edit. A stale or missing revision on that edit returns 409. Replace password reset GET. New admin-created accounts have an unusable password and changed=false. Setup is optional. Changed=true gets reset. Keep existing forced change for legacy credentials.
+
+## Review decisions
+
+Independent high-reasoning reviews required changes before execution. Validate canonical address uniqueness including disabled accounts, preserve existing ambiguous addresses for reconciliation, disable click tracking and claim uncertain sends before transport. Advance the paired schema and test fixture together. The forced-change PATCH invalidates its JWT. Show success, sign in again and return to the authorized destination. Capture the token before Angular navigation. Save only a short-lived, allowlisted destination for a same-tab reload. Protect an unrelated signed-in session and unsaved edits. Recheck the profile ID, address and link kind before admin confirmation. Verify a clean npm ci and inspect production separately.
+
+## Steps
+
+- [x] Backend access service and 006-access.sql and 007-links.sql via upgrade.sql schema 3. Start with PostgreSQL tests proving the old password works after request. Enqueue by user ID, address revision, credential revision and kind after guard checks in the creating transaction. Recheck at dispatch under lock. Store only digest of SecureRandom 32-byte token, generate plaintext solely for delivery. Durable pending, held unknown and stale suppression. Repeated visits never consume. Keep bounded unexpired alternatives valid until a successful save or a binding change. Expire seven days or one hour by injected Clock. Lock user then link at save, revalidate enabled, purpose, email and credential generations. One winner even under concurrency. Revoke on successful password changes including legacy. Bound stored rows and avoid stale profile saves overwriting credentials.
+- [x] Authentication and dependencies. Add credential generation to User, UserPrincipal, JwtProvider and JwtAuthenticationFilter, invalidate older JWTs on password changes and reject missing generation. Remove affected JWT parser if feasible, use supported library for signed-only verification. Upgrade pgJDBC past both alerts. Check GitHub go.mod applicability against tracked code. Use npm audit, update Angular within 21 and compatible dependencies, clean install, no force or budget changes.
+- [x] UserService, UserController and EmailService. Test new creation and resend with no passwords in welcome/reset mail. Replace obsolete paths and templates with multipart responsive UTS DPM mail. Test uncertain dispatch, address changes and disabled users. Keep unrelated point operations for 4D.
+- [x] Angular auth and admin detail. Test first, add recovery routes, login link, branded accessible forms, validation, resend and legacy transition. Confirm admin target and message. Protect return intent, cross-account and unsaved task state.
+- [x] Verify via ./mvnw clean verify, focused plan command, frontend checks from milestone 3, paired Playwright login and administration then full suite. Exercise signed-out deep links, scanner visits, reuse, expiry, password save, reset and signup mail with sink. Record results and remaining alerts in redesign-progress.md before branch-only publication.
+
+See [verification and remaining dependencies](redesign-progress.md#4a--setup-reset-and-account-mail).

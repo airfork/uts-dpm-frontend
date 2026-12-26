@@ -11,14 +11,14 @@ DPM (Driver Performance Marker) management features including creation, editing,
 
 ## Directories
 
-| Directory    | What                                        | When to read                 |
-| ------------ | ------------------------------------------- | ---------------------------- |
-| `home/`      | User's DPM list with expandable details     | Viewing user's own DPMs      |
-| `dpm-page/`  | DPM creation page with tabs for create/edit | Creating new DPMs            |
-| `new-dpm/`   | New DPM form component                      | DPM form fields, validation  |
-| `edit-dpms/` | DPM types editor with drag-and-drop         | Admin DPM type configuration |
-| `approvals/` | DPM approval queue for managers             | Approving/denying DPMs       |
-| `autogen/`   | Auto-generation tool for bulk DPM creation  | Batch DPM operations         |
-| `datagen/`   | Data generation tool for test data          | Test data creation           |
-| `dpms/`      | DPMs wrapper component                      | DPM section layout           |
-| `shared/`    | Shared DPM utilities and form helpers       | DPM form utilities           |
+| Directory    | What                                    | When to read                 |
+| ------------ | --------------------------------------- | ---------------------------- |
+| `home/`      | User's DPM list with expandable details | Viewing user's own DPMs      |
+| `dpm-page/`  | Entry and admin catalog route           | Creating new DPMs            |
+| `new-dpm/`   | New DPM form component                  | DPM form fields, validation  |
+| `edit-dpms/` | Ordered catalog with review and undo    | Admin DPM type configuration |
+| `approvals/` | DPM approval queue for managers         | Approving/denying DPMs       |
+| `autogen/`   | Daily shift review and batch receipts   | Batch DPM operations         |
+| `datagen/`   | Authorized DPM and user balance exports | Previewing Excel reports     |
+| `dpms/`      | DPMs wrapper component                  | DPM section layout           |
+| `shared/`    | Shared DPM utilities and form helpers   | DPM form utilities           |

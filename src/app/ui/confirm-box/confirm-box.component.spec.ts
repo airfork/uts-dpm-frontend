@@ -53,6 +53,29 @@ describe('ConfirmBoxComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('focuses Cancel for a short confirmation', () => {
+    hostComponent.isOpen.set(true);
+    fixture.detectChanges();
+    expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
+  });
+
+  it('starts at the title when the scope overflows', () => {
+    hostComponent.message = 'Review the affected records. '.repeat(500);
+    hostComponent.isOpen.set(true);
+    fixture.detectChanges();
+    expect(document.activeElement?.textContent?.trim()).toBe('Confirm Delete');
+    expect(fixture.nativeElement.querySelector('dialog')?.scrollTop).toBe(0);
+  });
+
+  it('ignores duplicate confirmations after closing', () => {
+    hostComponent.isOpen.set(true);
+    hostComponent.onConfirmFn = jasmine.createSpy('onConfirm');
+    fixture.detectChanges();
+    component.confirm();
+    component.confirm();
+    expect(hostComponent.onConfirmFn).toHaveBeenCalledTimes(1);
+  });
+
   describe('inputs', () => {
     it('should have isOpen model', () => {
       expect(component.isOpen()).toBe(false);

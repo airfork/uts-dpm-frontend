@@ -1,30 +1,33 @@
-/* Target an inner wrapper of p-table when 'table-is-loading' class is present on p-table */
-:host ::ng-deep .p-datatable.table-is-loading .p-datatable-table-container {
-  min-height: var(--table-loading-min-height);
+main {
+  overflow-wrap: anywhere;
+  padding-bottom: var(--space-8);
 }
-
-:host ::ng-deep svg.p-datatable-loading-icon {
-  /* Change the size of the spinner */
-  height: var(--table-spinner-height);
-  width: var(--table-spinner-width);
+[role='tablist'] {
+  border-bottom: 1px solid var(--line);
 }
-
-/* Tab content transitions */
-.tab-content {
-  animation: tabFadeIn 0.25s ease-out;
+.action[aria-selected='true'] {
+  color: var(--text);
+  background: var(--selected);
+  box-shadow: inset 0 -3px var(--focus);
 }
-
-.tab-content-hidden {
+.assignments,
+#panel-detail-actions {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 60rem;
+}
+.assignments {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-4);
+}
+[role='status']:empty {
   display: none;
 }
-
-@keyframes tabFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+@media (max-width: 24rem) {
+  [role='tab'] i {
+    display: none;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  [role='tab'].action {
+    padding-inline: var(--space-2);
   }
 }

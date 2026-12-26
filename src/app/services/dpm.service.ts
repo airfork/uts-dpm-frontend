@@ -1,16 +1,18 @@
 import { Injectable, inject } from '@angular/core';
 import { catchError, Observable, retry } from 'rxjs';
-import PostDpmDto from '../models/post-dpm-dto';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import HomeDpmDto from '../models/home-dpm-dto';
 import DpmDetailPage from '../models/dpm-detail-page';
 import { ErrorService } from './error.service';
 import { DPMGroup } from '../models/dpm-type';
-import { PutDpmGroup } from '../models/put-dpm-groups';
+import { Catalog, CatalogInput, CatalogCommand } from '../models/catalog';
 import { GetDpmColors } from '../models/get-dpm-colors';
 
 const BASE_URL = environment.baseUrl + '/dpms';
+
+const CATALOG = BASE_URL + '/catalog';
+const REQUESTS = CATALOG + '/requests';
 
 @Injectable({
   providedIn: 'root',
@@ -26,17 +28,6 @@ export class DpmService {
         return this.errorService.errorResponse(
           error,
           "Something went wrong trying to get the user's current dpms"
-        );
-      })
-    );
-  }
-
-  create(dpm: PostDpmDto): Observable<void> {
-    return this.http.post<void>(BASE_URL, dpm).pipe(
-      catchError((error) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to create the DPM'
         );
       })
     );
@@ -75,14 +66,19 @@ export class DpmService {
     );
   }
 
-  updateDpmGroups(groups: PutDpmGroup[]): Observable<void> {
-    return this.http.put<void>(BASE_URL + '/list', groups).pipe(
-      catchError((error) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to update the DPM types'
-        );
-      })
-    );
+  catalog() {
+    return this.http.get<Catalog>(CATALOG);
+  }
+  catalogRequests() {
+    return this.http.get<CatalogCommand[]>(REQUESTS);
+  }
+  registerCatalog(requestId: string, input: CatalogInput) {
+    return this.http.post<CatalogCommand>(REQUESTS, { requestId, input });
+  }
+  checkCatalog(requestId: string) {
+    return this.http.get<CatalogCommand>(REQUESTS + '/' + requestId);
+  }
+  resolveCatalog(requestId: string, action: 'execute' | 'cancel' | 'ack') {
+    return this.http.post<CatalogCommand>(REQUESTS + '/' + requestId + '/' + action, null);
   }
 }

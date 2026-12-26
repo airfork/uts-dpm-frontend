@@ -1,158 +1,130 @@
-<div
-  class="min-h-screen flex items-center justify-center bg-gradient-to-br from-base-100 to-base-200 px-4"
->
-  <div class="w-full max-w-md">
-    <!-- Logo/Branding Section -->
-    <div class="text-center mb-8">
-      <div
-        class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center shadow-lg shadow-primary-500/25"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          class="w-8 h-8 text-white"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="1.5"
-        >
+<div class="stack">
+  <div class="heading">
+    <h1>Sign in</h1>
+    <svg class="fleet" viewBox="0 0 324 95" aria-hidden="true">
+      <defs>
+        <clipPath id="wrap25331">
           <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M8 4h8a4 4 0 014 4v8a2 2 0 01-2 2h-1l-1 2H8l-1-2H6a2 2 0 01-2-2V8a4 4 0 014-4z"
+            d="M5 78V23Q5 14 14 14H97L103 8Q106 5 115 5H278Q294 5 300 17L309 44V79Q309 83 304 83H10Q5 83 5 78Z"
           />
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M6 12h12M8 8h.01M16 8h.01M8 16h.01M16 16h.01"
+        </clipPath>
+        <pattern id="vents25331" width="5" height="5" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1" fill="#a13918" />
+        </pattern>
+        <g id="wheel25331">
+          <circle r="14.5" fill="#151c2a" />
+          <circle r="9.2" fill="#a1adbc" />
+          <circle
+            r="6.7"
+            stroke="#586579"
+            stroke-width="2.3"
+            stroke-dasharray="2.4 2"
+            fill="#d9e1eb"
           />
-        </svg>
-      </div>
-      <h1 class="text-3xl font-bold text-base-content">UTS DPM</h1>
-    </div>
-
-    <!-- Login Form -->
-    <div
-      class="bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 p-8 shadow-xl"
-    >
-      <h2 class="text-xl font-semibold text-base-content mb-6">Sign in to your account</h2>
-
-      <form class="space-y-5" [formGroup]="loginFormGroup" (ngSubmit)="onSubmit()">
-        <div class="space-y-2">
-          <label
-            for="username"
-            class="block text-xs font-medium text-primary-600 dark:text-primary-400 uppercase tracking-wide"
-          >
-            Username
-          </label>
-          <input
-            id="username"
-            type="email"
-            class="w-full px-4 py-3 rounded-lg bg-base-200 border text-base-content placeholder:text-base-content/40 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-            [ngClass]="{
-              'border-neutral-200 dark:border-neutral-700 focus:border-primary-500 focus:ring-primary-500/20 focus:bg-primary-50/50 dark:focus:bg-primary-900/10':
-                !(hasErrors(username) || badCredentials()),
-              'border-error-500 focus:border-error-500 focus:ring-error-500/20 bg-error-50/50 dark:bg-error-900/10':
-                hasErrors(username) || badCredentials(),
-            }"
-            [attr.aria-describedby]="getUsernameValidationMessages() ? 'username-error' : null"
-            placeholder="Enter your username"
-            formControlName="username"
-            (input)="onUserInput()"
-          />
-          @if (getUsernameValidationMessages()) {
-            <p id="username-error" class="text-sm text-error-600 font-medium mt-1.5">
-              {{ getUsernameValidationMessages() }}
-            </p>
-          }
-        </div>
-
-        <div class="space-y-2">
-          <label
-            for="password"
-            class="block text-xs font-medium text-primary-600 dark:text-primary-400 uppercase tracking-wide"
-          >
-            Password
-          </label>
-          <div class="relative">
-            <input
-              id="password"
-              [type]="showPassword() ? 'text' : 'password'"
-              class="w-full px-4 py-3 pr-12 rounded-lg bg-base-200 border text-base-content placeholder:text-base-content/40 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0"
-              [ngClass]="{
-                'border-neutral-200 dark:border-neutral-700 focus:border-primary-500 focus:ring-primary-500/20 focus:bg-primary-50/50 dark:focus:bg-primary-900/10':
-                  !(hasErrors(password) || badCredentials()),
-                'border-error-500 focus:border-error-500 focus:ring-error-500/20 bg-error-50/50 dark:bg-error-900/10':
-                  hasErrors(password) || badCredentials(),
-              }"
-              [attr.aria-describedby]="getPasswordValidationMessages() ? 'password-error' : null"
-              placeholder="Enter your password"
-              formControlName="password"
-              (input)="onUserInput()"
-            />
-            <button
-              type="button"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-base-content/40 hover:text-base-content transition-colors cursor-pointer"
-              (click)="showPassword.set(!showPassword())"
-              aria-label="Toggle password visibility"
-            >
-              <i [class]="showPassword() ? 'pi pi-eye-slash' : 'pi pi-eye'"></i>
-            </button>
-          </div>
-          @if (getPasswordValidationMessages()) {
-            <p id="password-error" class="text-sm text-error-600 font-medium mt-1.5">
-              {{ getPasswordValidationMessages() }}
-            </p>
-          }
-        </div>
-
-        @if (badCredentials()) {
-          <div
-            class="rounded-lg bg-error-50 dark:bg-error-900/20 border border-error-200 dark:border-error-800 p-4"
-          >
-            <p
-              class="text-sm text-error-600 dark:text-error-400 font-medium flex items-center gap-2"
-            >
-              <i class="pi pi-exclamation-circle"></i>
-              Username and/or password is incorrect
-            </p>
-          </div>
-        }
-
-        <button
-          id="submitButton"
-          type="submit"
-          class="w-full mt-6 px-6 py-3.5 bg-gradient-to-r from-primary-600 to-primary-500 text-white font-semibold rounded-lg shadow-lg shadow-primary-500/25 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 focus:ring-offset-base-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none hover:from-primary-700 hover:to-primary-600 hover:shadow-xl hover:shadow-primary-500/30 active:scale-[0.98] cursor-pointer"
-          [disabled]="!loginFormGroup.valid || loading()"
+          <circle r="3.3" fill="#8390a3" />
+        </g>
+        <g id="door25331">
+          <rect width="27" height="58" rx="1.6" fill="#0b1c36" />
+          <path fill="#8299b2" d="M2 2h11v52H2zM14 2h11v52H14z" />
+          <path fill="#20314a" d="M4 4h7v43H4zM16 4h7v43h-7z" />
+          <path d="M1 56H26" stroke="#f9ae55" stroke-width="2" />
+        </g>
+      </defs>
+      <g clip-path="url(#wrap25331)">
+        <path fill="#235395" d="M2 4H311V85H2z" />
+        <path fill="#183e77" d="M157 5h159v79H221z" />
+        <path fill="#ff791e" d="M0 12h70l76 72H0zM90 12h18l77 72h-20z" />
+        <path fill="#ec5d14" d="M0 70h130l18 15H0z" />
+        <path fill="url(#vents25331)" d="M6 53h69v25H6z" />
+        <path d="M8 25H289" stroke="#18283d" stroke-width="4" />
+        <rect x="10" y="24" width="259" height="31" rx="3" fill="#132139" />
+        <path d="M13 27h246v25H13z" fill="#334964" />
+        <path d="M14 27h242v6L14 46z" fill="#496380" />
+        <path
+          stroke="#101e36"
+          stroke-width="3"
+          d="M39 25v29m30-29v29m30-29v29m30-29v29m64-29v29m32-29v29m43-29v29M226 33h35"
+        />
+        <path fill="#111b2d" d="M293 22h11l9 39h-20z" />
+        <path d="M296 26h5l6 21v11h-11z" fill="#46647d" />
+        <path stroke="#9fb7d8" d="M102 9h174q15 0 21 9" fill="none" />
+        <path d="M8 18h17M297 72h12" stroke="#ffba57" stroke-width="3" />
+        <path
+          stroke="#142942"
+          stroke-width="2"
+          d="M40 83q1-19 20-19t20 19m142 0q1-19 20-19t20 19"
+          fill="#151f34"
+        />
+        <use href="#door25331" x="134" y="25" />
+        <use href="#door25331" x="264" y="25" />
+        <path d="M199 60h17v15h-17zM83 66h12v6H83z" fill="none" stroke="#14223e" opacity=".42" />
+        <text
+          x="280"
+          y="21"
+          text-anchor="end"
+          font-family="Arial,sans-serif"
+          font-weight="700"
+          font-size="8"
+          fill="white"
         >
-          @if (loading()) {
-            <span class="inline-flex items-center gap-2">
-              <svg
-                class="animate-spin h-5 w-5"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  class="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  stroke-width="4"
-                ></circle>
-                <path
-                  class="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                ></path>
-              </svg>
-              Signing in...
-            </span>
-          } @else {
-            Sign In
-          }
-        </button>
-      </form>
-    </div>
+          25331
+        </text>
+        <path d="M309 77h-15m-289 0h12" stroke="#172136" stroke-width="6" />
+      </g>
+      <use href="#wheel25331" x="60" y="79" />
+      <use href="#wheel25331" x="242" y="79" />
+      <path fill="none" stroke="#152239" stroke-width="2.8" d="M300 26h15q4 0 4 4v5" />
+      <rect x="316" y="33" width="6" height="10" fill="#172336" rx="2" />
+      <path d="M309 76h6v-9m-6 5h5" stroke="#6b7887" stroke-width="2" fill="none" />
+    </svg>
   </div>
+  @if (saved) {
+    <p class="notice" role="status">Password saved. Sign in with your new password.</p>
+  }
+  @if (auth.unsaved) {
+    <p class="notice">
+      Sign in with the same account to resume your unsaved work. Switching accounts will discard it.
+    </p>
+  }
+  <form class="stack" [formGroup]="loginFormGroup" (ngSubmit)="onSubmit()" (input)="onUserInput()">
+    <div class="field">
+      <label for="username">Username <span class="muted">(email)</span></label>
+      <input
+        id="username"
+        type="email"
+        class="control"
+        autocomplete="username"
+        spellcheck="false"
+        autocapitalize="none"
+        required
+        [readOnly]="loading()"
+        formControlName="username"
+        [attr.aria-invalid]="hasErrors(username) || badCredentials()"
+        aria-describedby="username-error"
+      />
+      <p class="error" id="username-error" aria-live="polite">
+        {{ getUsernameValidationMessages() }}
+      </p>
+    </div>
+    <app-password-field
+      fieldId="password"
+      label="Password"
+      autocomplete="current-password"
+      [control]="loginFormGroup.controls.password"
+      [busy]="loading()"
+      [(visible)]="showPassword"
+      [error]="
+        badCredentials() ? 'Username and/or password is incorrect' : getPasswordValidationMessages()
+      "
+    />
+    <button
+      id="submitButton"
+      type="submit"
+      class="action primary"
+      [disabled]="loginFormGroup.invalid || loading()"
+    >
+      {{ loading() ? 'Signing in…' : 'Sign in' }}
+    </button>
+  </form>
+  <a class="action" routerLink="/forgot">Forgot your password?</a>
 </div>

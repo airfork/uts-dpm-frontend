@@ -17,12 +17,14 @@ describe('ChangePasswordComponent', () => {
 
   beforeEach(async () => {
     authServiceSpy = jasmine.createSpyObj('AuthService', [
+      'destination',
       'changePasswordRequired',
       'changePassword',
     ]);
     authServiceSpy.changePasswordRequired.and.returnValue(of(true));
     authServiceSpy.changePassword.and.returnValue(of(void 0));
 
+    authServiceSpy.destination.and.returnValue('/dpm?tab=new');
     notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
       'showSuccess',
       'showError',
@@ -30,8 +32,8 @@ describe('ChangePasswordComponent', () => {
       'showInfo',
     ]);
 
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
-    routerSpy.navigate.and.returnValue(Promise.resolve(true));
+    routerSpy = jasmine.createSpyObj('Router', ['navigateByUrl']);
+    routerSpy.navigateByUrl.and.returnValue(Promise.resolve(true));
 
     await TestBed.configureTestingModule({
       imports: [ChangePasswordComponent],
@@ -69,14 +71,14 @@ describe('ChangePasswordComponent', () => {
       expect(component.waitingForResponse()).toBe(false);
     });
 
-    it('should navigate to home if password change not required', fakeAsync(() => {
+    it('should navigate to the authorized destination if password change not required', fakeAsync(() => {
       authServiceSpy.changePasswordRequired.and.returnValue(of(false));
       const newFixture = TestBed.createComponent(ChangePasswordComponent);
       newFixture.detectChanges();
 
       tick();
 
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dpm?tab=new');
     }));
 
     it('should show warning if password change not required', fakeAsync(() => {
@@ -87,7 +89,7 @@ describe('ChangePasswordComponent', () => {
       tick();
 
       expect(notificationServiceSpy.showWarning).toHaveBeenCalledWith(
-        'Cannot change password currently'
+        'Your password doesn’t need to change.'
       );
     }));
   });
@@ -156,21 +158,31 @@ describe('ChangePasswordComponent', () => {
       expect(component.changePasswordFormGroup.get('currentPassword')?.value).toBeNull();
     });
 
-    it('should navigate to home on success', () => {
+    it('requires a new sign-in after changing legacy credentials', () => {
       component.onSubmit();
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/login', {
+        replaceUrl: true,
+        info: 'password-saved',
+      });
+      expect(authServiceSpy.destination).not.toHaveBeenCalled();
     });
 
-    it('should show success notification on success', fakeAsync(() => {
+    it('limits new passwords to 72 UTF-8 bytes', () => {
+      const password = 'é'.repeat(37);
+      component.changePasswordFormGroup.patchValue({
+        newPassword: password,
+        confirmPassword: password,
+      });
       component.onSubmit();
-      tick();
-      expect(notificationServiceSpy.showSuccess).toHaveBeenCalledWith('Password has been changed');
-    }));
+      expect(authServiceSpy.changePassword).not.toHaveBeenCalled();
+      expect(component.getNewPasswordValidationMessages()).toContain('Shorten your password.');
+    });
 
-    it('should show error for incorrect current password (401)', () => {
+    it('should show error for incorrect current password (422)', () => {
       const error = new HttpErrorResponse({
-        status: 401,
-        statusText: 'Unauthorized',
+        status: 422,
+        error: { message: 'Current password is incorrect' },
+        statusText: 'Unprocessable Entity',
       });
       authServiceSpy.changePassword.and.returnValue(throwError(() => error));
 
@@ -183,10 +195,11 @@ describe('ChangePasswordComponent', () => {
       expect(component.waitingForResponse()).toBe(false);
     });
 
-    it('should reset current password on 401 error', () => {
+    it('should reset current password on 422 error', () => {
       const error = new HttpErrorResponse({
-        status: 401,
-        statusText: 'Unauthorized',
+        status: 422,
+        error: { message: 'Current password is incorrect' },
+        statusText: 'Unprocessable Entity',
       });
       authServiceSpy.changePassword.and.returnValue(throwError(() => error));
 
@@ -205,7 +218,7 @@ describe('ChangePasswordComponent', () => {
       component.onSubmit();
 
       expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-        'Please check the new and confirm password fields again',
+        'Check your new password and enter it again to confirm.',
         'Error'
       );
       expect(component.waitingForResponse()).toBe(false);
@@ -221,10 +234,10 @@ describe('ChangePasswordComponent', () => {
       component.onSubmit();
 
       expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-        'Something went wrong. please try again',
+        'We couldn’t confirm the password change. Try signing in with your new password.',
         'Error'
       );
-      expect(console.error).toHaveBeenCalledWith(error);
+      expect(console.error).not.toHaveBeenCalled();
     });
   });
 

@@ -1,0 +1,108 @@
+<div class="field">
+  <label [for]="selection() ? inputId() + '-choice' : inputId()">{{ label() }}</label>
+  <div class="picker">
+    <button
+      #summary
+      type="button"
+      class="choice numbers"
+      [id]="inputId() + '-choice'"
+      [hidden]="!selection()"
+      [disabled]="disabled()"
+      [attr.aria-labelledby]="inputId() + '-change ' + inputId() + '-name ' + inputId() + '-detail'"
+      (keydown)="guardRepeat($event)"
+      (keydown.arrowdown)="$event.preventDefault(); change()"
+      (keydown.arrowup)="$event.preventDefault(); change()"
+      (click)="change()"
+    >
+      @if (selection(); as chosen) {
+        <span [id]="inputId() + '-name'">{{ chosen.label }}</span>
+        <small [id]="inputId() + '-detail'"
+          >{{ chosen.detail }}
+          @if (chosen.points !== undefined) {
+            · {{ chosen.points | signedPoints }}
+          }
+        </small>
+      }
+      <span [id]="inputId() + '-change'"
+        >Change<span class="sr-only"> {{ label() }}</span></span
+      >
+    </button>
+    <div class="lookup" [hidden]="!!selection()">
+      @if (searchIcon()) {
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" />
+        </svg>
+      }
+      <input
+        #field
+        role="combobox"
+        [id]="inputId()"
+        [value]="query()"
+        [disabled]="disabled()"
+        [placeholder]="placeholder()"
+        autocomplete="off"
+        aria-autocomplete="list"
+        [attr.aria-expanded]="open()"
+        [attr.aria-controls]="inputId() + '-list'"
+        [attr.aria-required]="required"
+        [attr.aria-invalid]="invalid"
+        [attr.aria-describedby]="invalid ? inputId() + '-error' : null"
+        [attr.aria-activedescendant]="active() !== null ? optionId(active()!) : null"
+        (click)="open.set(true)"
+        (input)="edit(field.value)"
+        (blur)="blur()"
+        (keydown)="navigate($event)"
+      />
+      <button
+        type="button"
+        class="action icon"
+        tabindex="-1"
+        [disabled]="disabled()"
+        [attr.aria-label]="'Show ' + label().toLowerCase() + ' choices'"
+        (mousedown)="$event.preventDefault()"
+        (click)="field.focus(); open() ? close() : open.set(true)"
+      >
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+    </div>
+    <div
+      role="listbox"
+      class="options"
+      [id]="inputId() + '-list'"
+      [attr.aria-label]="label()"
+      [hidden]="!open()"
+      (mousedown)="$event.preventDefault()"
+    >
+      @if (open()) {
+        @for (row of results(); track row.id) {
+          <div
+            role="option"
+            [id]="optionId(row.id)"
+            [attr.aria-selected]="active() === row.id"
+            [attr.aria-posinset]="$index + 1"
+            [attr.aria-setsize]="$count"
+            (click)="commit(row)"
+          >
+            <span>{{ row.label }}</span>
+            <small
+              >{{ row.detail }}
+              @if (row.points !== undefined) {
+                · {{ row.points | signedPoints }}
+              }
+            </small>
+          </div>
+        } @empty {
+          <div role="option" aria-disabled="true">
+            {{ options().length ? 'No matches' : 'No choices available' }}
+          </div>
+        }
+      }
+    </div>
+  </div>
+  @if (invalid) {
+    <span class="error" role="alert" [id]="inputId() + '-error'"
+      >Choose a {{ label() === 'Driver' ? 'driver' : label() }} from the list.</span
+    >
+  }
+</div>

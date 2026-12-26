@@ -2,7 +2,8 @@
   [type]="type()"
   [disabled]="disabled()"
   [class]="classes()"
-  [id]="id() || undefined"
+  [attr.id]="id() || null"
+  (keydown)="guardRepeat($event)"
   [attr.tabindex]="tabindex() !== undefined ? tabindex() : null"
 >
   <ng-content></ng-content>

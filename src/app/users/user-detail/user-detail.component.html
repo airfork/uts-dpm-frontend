@@ -1,424 +1,199 @@
-@if (user(); as user) {
-  <div class="px-4 py-6 md:px-6 md:py-8">
-    <div class="max-w-5xl mx-auto space-y-6">
-      <!-- Page Header with Back Link -->
-      <div class="space-y-4">
+@if (checkingScope()) {
+  <p role="status">Checking account…</p>
+}
+<main class="m3-workflow stack numbers" [hidden]="checkingScope()">
+  <div>
+    <a class="action" routerLink="/users">Back to Users</a>
+  </div>
+  @if (!authorized() || unavailable()) {
+    <p class="notice" role="alert">
+      This profile is unavailable. Return to Users to check your access.
+    </p>
+  } @else if (user(); as user) {
+    <header>
+      <h1>{{ user.firstname }} {{ user.lastname }}</h1>
+      @if (!profileOutdated()) {
+        <p class="muted">
+          {{ user.role }} · {{ user.fullTime ? 'Full-time' : 'Part-time' }} · {{ user.email }}
+        </p>
+      }
+    </header>
+    <div role="tablist" aria-label="User profile" class="group">
+      @for (tab of tabs; track tab.key) {
         <button
           type="button"
-          (click)="goBack()"
-          class="inline-flex items-center gap-1.5 text-sm text-base-content/60 hover:text-primary-500 transition-colors cursor-pointer"
-        >
-          <i class="pi pi-arrow-left text-xs"></i>
-          Back to Users
-        </button>
-        <app-page-header
-          icon="pi-user"
-          [title]="user.firstname + ' ' + user.lastname"
-          [subtitle]="user.role"
-          variant="success"
-        />
-      </div>
-
-      <!-- Pill Tabs -->
-      <div role="tablist" class="flex gap-2">
-        <button
           role="tab"
-          type="button"
-          class="px-5 py-2.5 font-medium text-sm rounded-lg transition-all duration-200 cursor-pointer"
-          [ngClass]="{
-            'bg-primary-600 text-white shadow-sm': activeTabName() === 'info',
-            'bg-transparent text-base-content/60 hover:text-base-content hover:bg-base-300/50':
-              activeTabName() !== 'info',
-          }"
-          (click)="activateTab('info')"
+          class="action"
+          [id]="'tab-' + tab.key"
+          [attr.aria-controls]="'panel-' + tab.key"
+          [attr.aria-selected]="activeTabName() === tab.key"
+          [tabindex]="activeTabName() === tab.key ? 0 : -1"
+          (click)="activateTab(tab.key)"
+          (keydown)="moveTab($event, $index)"
         >
-          Info
+          @if (tab.key === 'info') {
+            <i class="pi pi-pencil" aria-hidden="true"></i>
+          } @else if (tab.key === 'detail-actions') {
+            <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+          }
+          {{ tab.label }}
         </button>
-        <button
-          role="tab"
-          type="button"
-          class="px-5 py-2.5 font-medium text-sm rounded-lg transition-all duration-200 cursor-pointer"
-          [ngClass]="{
-            'bg-primary-600 text-white shadow-sm': activeTabName() === 'dpms',
-            'bg-transparent text-base-content/60 hover:text-base-content hover:bg-base-300/50':
-              activeTabName() !== 'dpms',
-          }"
-          (click)="activateTab('dpms')"
-        >
-          DPMs
-        </button>
-        <button
-          role="tab"
-          type="button"
-          class="px-5 py-2.5 font-medium text-sm rounded-lg transition-all duration-200 cursor-pointer"
-          [ngClass]="{
-            'bg-primary-600 text-white shadow-sm': activeTabName() === 'detail-actions',
-            'bg-transparent text-base-content/60 hover:text-base-content hover:bg-base-300/50':
-              activeTabName() !== 'detail-actions',
-          }"
-          (click)="activateTab('detail-actions')"
-        >
-          Actions
-        </button>
+      }
+    </div>
+
+    <app-balance
+      #balance
+      [personId]="personId()"
+      [profile]="user"
+      [outdated]="profileOutdated()"
+      [info]="activeTabName() === 'info'"
+      [context]="balanceContext()"
+      (changed)="balanceChanged()"
+      (accessLost)="clearProfile()"
+    />
+    @if (profileOutdated() && !loadingProfile()) {
+      <div class="notice group" role="alert">
+        Saved profile details could not be refreshed.
+        <button type="button" class="action outline" (click)="checkProfile()">Retry profile</button>
       </div>
+    }
 
-      <!-- Info Tab -->
-      <div
-        class="tab-content"
-        [class.tab-content-active]="activeTabName() === 'info'"
-        [class.tab-content-hidden]="activeTabName() !== 'info'"
-      >
-        <div
-          class="bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-md overflow-hidden"
-        >
-          <app-user-form layout="edit" [userInfo]="{ user, id: userId() }"></app-user-form>
-        </div>
-      </div>
-
-      <!-- DPMs Tab -->
-      <div
-        class="tab-content"
-        [class.tab-content-active]="activeTabName() === 'dpms'"
-        [class.tab-content-hidden]="activeTabName() !== 'dpms'"
-      >
-        @if (dpms().length === 0 && !loadingDpms()) {
-          <app-empty-state heading="No DPMs Found" description="This user has no DPM records." />
-        } @else {
-          <!-- Mobile Card Layout -->
-          <div class="md:hidden space-y-3">
-            @for (dpm of dpms(); track dpm.id; let i = $index) {
-              <div
-                class="user-dpm-mobile-card"
-                [class.user-dpm-mobile-card-expanded]="isExpanded(dpm)"
-                [class.user-dpm-card-new]="isInitialLoad()"
-                [style.animation-delay]="isInitialLoad() ? i * 30 + 'ms' : '0ms'"
-                (click)="toggleExpand(dpm)"
-              >
-                <!-- Card Header -->
-                <div class="flex items-center justify-between">
-                  <span class="font-medium text-base-content">{{ dpm.type }}</span>
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="px-2 py-0.5 text-xs font-medium rounded-full"
-                      [ngClass]="getStatusClasses(dpm)"
-                    >
-                      {{ getStatusLabel(dpm) }}
-                    </span>
-                    <i
-                      class="pi pi-chevron-down text-base-content/40 transition-transform duration-200"
-                      [class.rotate-180]="isExpanded(dpm)"
-                    ></i>
-                  </div>
-                </div>
-
-                <!-- Card Date -->
-                <div class="mt-2 flex items-center gap-2 text-sm text-base-content/60">
-                  <i class="pi pi-calendar text-xs"></i>
-                  {{ dpm.date }}
-                </div>
-
-                <!-- Expanded Details -->
-                @if (isExpanded(dpm)) {
-                  <div class="user-dpm-mobile-expanded" (click)="$event.stopPropagation()">
-                    <!-- Details Grid -->
-                    <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                      @if (dpm.createdBy) {
-                        <div class="approvals-detail-item">
-                          <span class="approvals-detail-label">Created By</span>
-                          <span class="approvals-detail-value">{{ dpm.createdBy }}</span>
-                        </div>
-                      }
-                      <div class="approvals-detail-item">
-                        <span class="approvals-detail-label">Points</span>
-                        <span class="approvals-detail-value">{{ dpm.points | points }}</span>
-                      </div>
-                      <div class="approvals-detail-item">
-                        <span class="approvals-detail-label">Block</span>
-                        <span class="approvals-detail-value">{{ dpm.block | block }}</span>
-                      </div>
-                      <div class="approvals-detail-item">
-                        <span class="approvals-detail-label">Location</span>
-                        <span class="approvals-detail-value">{{ dpm.location | uppercase }}</span>
-                      </div>
-                      <div class="approvals-detail-item">
-                        <span class="approvals-detail-label">Time</span>
-                        <span class="approvals-detail-value">{{ dpm.time }}</span>
-                      </div>
-                      <div class="approvals-detail-item">
-                        <span class="approvals-detail-label">Created At</span>
-                        <span class="approvals-detail-value">{{ dpm.createdAt }}</span>
-                      </div>
-                      @if (dpm.notes) {
-                        <div class="approvals-detail-item col-span-2">
-                          <span class="approvals-detail-label">Notes</span>
-                          <span class="approvals-detail-value">{{ dpm.notes }}</span>
-                        </div>
-                      }
-                    </div>
-
-                    <!-- Action Buttons -->
-                    <div class="flex gap-2 mt-3">
-                      <button
-                        class="approvals-action-btn approvals-action-deny flex-1"
-                        [disabled]="dpm.ignored"
-                        (click)="denyDpm(dpm, $event)"
-                      >
-                        <i class="pi pi-times"></i>
-                        Deny
-                      </button>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-
-            <!-- Mobile Pagination -->
-            @if (totalPages() > 1) {
-              <div
-                class="flex items-center justify-between px-1 py-3 border-t border-neutral-200 dark:border-neutral-700 mt-3"
-              >
-                <button
-                  class="user-mobile-page-btn"
-                  [disabled]="currentPage() === 0 || loadingDpms()"
-                  (click)="goToPrevPage()"
-                >
-                  <i class="pi pi-chevron-left"></i>
-                  Previous
-                </button>
-                <span class="text-sm text-base-content/70">
-                  Page {{ currentPage() + 1 }} of {{ totalPages() }}
-                </span>
-                <button
-                  class="user-mobile-page-btn"
-                  [disabled]="currentPage() >= totalPages() - 1 || loadingDpms()"
-                  (click)="goToNextPage()"
-                >
-                  Next
-                  <i class="pi pi-chevron-right"></i>
-                </button>
-              </div>
-            }
-
-            @if (loadingDpms()) {
-              <div class="flex items-center justify-center py-8">
-                <i class="pi pi-spin pi-spinner text-2xl text-primary-500"></i>
-              </div>
-            }
+    <section
+      class="stack"
+      role="tabpanel"
+      id="panel-info"
+      aria-labelledby="tab-info"
+      [hidden]="activeTabName() !== 'info'"
+    >
+      <div class="assignments">
+        <div class="group between">
+          <div>
+            <h3>Manager</h3>
+            <p>{{ user.manager || 'Name unavailable' }} · #{{ user.managerId }}</p>
           </div>
-
-          <!-- Desktop Table Layout -->
-          <div
-            class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-lg overflow-hidden"
+          <a
+            class="action outline"
+            [routerLink]="['/users', user.managerId, 'reassign']"
+            [queryParams]="{ only: personId() }"
+            >Change manager</a
           >
-            <app-data-table
-              [data]="dpms()"
-              [columns]="columns"
-              [rows]="10"
-              [rowsPerPageOptions]="[10, 25, 50]"
-              [loading]="loadingDpms()"
-              [paginator]="true"
-              [lazy]="true"
-              [totalRecords]="totalRecords()"
-              [showCurrentPageReport]="true"
-              [emptyMessage]="'No DPMs found.'"
-              (lazyLoad)="lazyLoadEvent($event)"
+        </div>
+        @if (reviewer() || user.reportCount > 0) {
+          <div class="group between">
+            <div>
+              <h3>
+                {{ user.reportCount }} assigned account{{ user.reportCount === 1 ? '' : 's' }}
+              </h3>
+              @if (reviewer() && !viewingSelf()) {
+                <p class="muted">
+                  To end review rights, choose the new role when reassigning drivers.
+                </p>
+              }
+            </div>
+            <a class="action outline" [routerLink]="['/users', personId(), 'reassign']"
+              >Reassign drivers</a
             >
-              <ng-template #bodyTemplate let-dpm let-i="index">
-                <!-- Main Row -->
-                <tr
-                  class="user-dpm-row cursor-pointer"
-                  [class.user-dpm-row-expanded]="isExpanded(dpm)"
-                  [class.user-dpm-row-new]="isInitialLoad()"
-                  [style.animation-delay]="isInitialLoad() ? i * 30 + 'ms' : '0ms'"
-                  (click)="toggleExpand(dpm)"
-                >
-                  <td class="px-6 py-4">
-                    <span class="font-medium text-base-content">{{ dpm.type }}</span>
-                  </td>
-                  <td class="px-6 py-4">
-                    <span class="text-sm text-base-content/70">{{ dpm.date }}</span>
-                  </td>
-                  <td class="px-6 py-4">
-                    <div class="flex items-center gap-2">
-                      <span
-                        class="px-2.5 py-1 text-xs font-medium rounded-full"
-                        [ngClass]="getStatusClasses(dpm)"
-                      >
-                        {{ getStatusLabel(dpm) }}
-                      </span>
-                      <i
-                        class="pi pi-chevron-down text-base-content/40 ml-auto transition-transform duration-200"
-                        [class.rotate-180]="isExpanded(dpm)"
-                      ></i>
-                    </div>
-                  </td>
-                </tr>
-
-                <!-- Expanded Details Row -->
-                @if (isExpanded(dpm)) {
-                  <tr class="user-dpm-expanded-row">
-                    <td colspan="3" class="p-0">
-                      <div class="user-dpm-expanded-content">
-                        <div class="flex flex-col md:flex-row gap-6">
-                          <!-- Details Section -->
-                          <div class="flex-1 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                            @if (dpm.createdBy) {
-                              <div class="approvals-detail-item">
-                                <span class="approvals-detail-label">Created By</span>
-                                <span class="approvals-detail-value">{{ dpm.createdBy }}</span>
-                              </div>
-                            }
-                            <div class="approvals-detail-item">
-                              <span class="approvals-detail-label">Points</span>
-                              <span class="approvals-detail-value">{{ dpm.points | points }}</span>
-                            </div>
-                            <div class="approvals-detail-item">
-                              <span class="approvals-detail-label">Block</span>
-                              <span class="approvals-detail-value">{{ dpm.block | block }}</span>
-                            </div>
-                            <div class="approvals-detail-item">
-                              <span class="approvals-detail-label">Location</span>
-                              <span class="approvals-detail-value">{{
-                                dpm.location | uppercase
-                              }}</span>
-                            </div>
-                            <div class="approvals-detail-item">
-                              <span class="approvals-detail-label">Time</span>
-                              <span class="approvals-detail-value">{{ dpm.time }}</span>
-                            </div>
-                            <div class="approvals-detail-item">
-                              <span class="approvals-detail-label">Created At</span>
-                              <span class="approvals-detail-value">{{ dpm.createdAt }}</span>
-                            </div>
-                            @if (dpm.notes) {
-                              <div class="approvals-detail-item col-span-2">
-                                <span class="approvals-detail-label">Notes</span>
-                                <span class="approvals-detail-value">{{ dpm.notes }}</span>
-                              </div>
-                            }
-                          </div>
-
-                          <!-- Actions Section -->
-                          <div
-                            class="flex flex-col gap-3 md:border-l md:border-neutral-200 md:dark:border-neutral-700 md:pl-6"
-                          >
-                            <!-- Action Buttons -->
-                            <div class="flex gap-2">
-                              <button
-                                class="approvals-action-btn approvals-action-deny"
-                                [disabled]="dpm.ignored"
-                                (click)="denyDpm(dpm, $event)"
-                              >
-                                <i class="pi pi-times"></i>
-                                Deny
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                }
-              </ng-template>
-            </app-data-table>
           </div>
         }
       </div>
+      <app-user-form
+        layout="edit"
+        [rechecking]="profileOutdated()"
+        [userInfo]="{ user, id: userId(), reviewDraft: reviewDraft() }"
+        (checkProfile)="checkProfile()"
+        (accessLost)="clearProfile()"
+        (profileSaved)="profileSaved($event)"
+      />
+    </section>
 
-      <!-- Actions Tab -->
-      <div
-        class="tab-content"
-        [class.tab-content-active]="activeTabName() === 'detail-actions'"
-        [class.tab-content-hidden]="activeTabName() !== 'detail-actions'"
-      >
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div class="user-action-card border-l-primary-500" (click)="resetClick()">
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-10 h-10 rounded-lg bg-primary-500/10 flex items-center justify-center">
-                <i class="pi pi-lock text-primary-500"></i>
-              </div>
-              <h3 class="text-lg font-semibold text-base-content">Reset Password</h3>
-            </div>
-            <p class="text-sm text-base-content/60">
-              Send a password reset link to the user's email.
-            </p>
-          </div>
+    <section
+      role="tabpanel"
+      id="panel-dpms"
+      aria-labelledby="tab-dpms"
+      [hidden]="activeTabName() !== 'dpms'"
+    >
+      @if (activeTabName() === 'dpms') {
+        <app-staff-history
+          [personId]="personId()"
+          [refreshVersion]="historyVersion()"
+          [receiptOpen]="balance.receiptOpen() || profileOutdated()"
+          (reverseApproval)="balance.reverse($event)"
+          (accessLost)="clearProfile()"
+        />
+      }
+    </section>
 
-          <div class="user-action-card border-l-success-500" (click)="sendEmailClick()">
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-10 h-10 rounded-lg bg-success-500/10 flex items-center justify-center">
-                <i class="pi pi-envelope text-success-500"></i>
-              </div>
-              <h3 class="text-lg font-semibold text-base-content">Send Points Email</h3>
-            </div>
-            <p class="text-sm text-base-content/60">Email the user their current point balance.</p>
-          </div>
-
-          @if (!viewingSelf()) {
-            <div class="user-action-card border-l-error-500" (click)="deleteUserClick()">
-              <div class="flex items-center gap-3 mb-3">
-                <div class="w-10 h-10 rounded-lg bg-error-500/10 flex items-center justify-center">
-                  <i class="pi pi-trash text-error-500"></i>
-                </div>
-                <h3 class="text-lg font-semibold text-base-content">Delete User</h3>
-              </div>
-              <p class="text-sm text-base-content/60">
-                Permanently remove this user from the system.
-              </p>
-            </div>
-          }
-        </div>
+    <section
+      role="tabpanel"
+      id="panel-detail-actions"
+      aria-labelledby="tab-detail-actions"
+      [hidden]="activeTabName() !== 'detail-actions'"
+    >
+      <div class="group">
+        <button
+          type="button"
+          class="action outline"
+          [attr.aria-disabled]="accessBusy()"
+          aria-haspopup="dialog"
+          aria-describedby="access-address"
+          (click)="reviewAccess()"
+        >
+          {{ accessLabel() }}
+        </button>
+        <span id="access-address">{{ user.email }}</span>
       </div>
-    </div>
-  </div>
-} @else {
-  <!-- Loading Skeleton -->
-  <div class="px-4 py-6 md:px-6 md:py-8">
-    <div class="max-w-5xl mx-auto space-y-6">
-      <!-- Back Link Skeleton -->
-      <app-skeleton width="w-28" height="h-5" />
-
-      <!-- Page Header Skeleton -->
-      <div class="flex items-center gap-4">
-        <app-skeleton width="w-12" height="h-12" rounded="lg" />
-        <div class="space-y-2">
-          <app-skeleton width="w-48" height="h-7" />
-          <app-skeleton width="w-24" height="h-4" />
-        </div>
+      <p role="status">
+        {{
+          loadingProfile()
+            ? 'Checking account…'
+            : sendingAccess()
+              ? 'Queueing email…'
+              : accessStatus()
+        }}
+      </p>
+      @if (accessError()) {
+        <p role="alert" class="error">{{ accessError() }}</p>
+      }
+      <div class="group">
+        <a
+          class="action outline"
+          routerLink="/users/point-balances"
+          [queryParams]="{ email: personId() }"
+          >Email balance</a
+        >
+        <span class="muted">Review the recipient before sending the current balance.</span>
       </div>
-
-      <!-- Tabs Skeleton -->
-      <div class="flex gap-2">
-        <app-skeleton width="w-16" height="h-10" rounded="lg" />
-        <app-skeleton width="w-16" height="h-10" rounded="lg" />
-        <app-skeleton width="w-20" height="h-10" rounded="lg" />
+      <div class="group">
+        <a class="action outline" [routerLink]="['/users', personId(), 'reassign']"
+          >Review transfers</a
+        >
+        <span class="muted">Check outstanding transfers and role changes.</span>
       </div>
-
-      <!-- Content Area Skeleton (Info Tab) -->
-      <div
-        class="bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-md p-6 space-y-6"
-      >
-        <!-- Form Field Skeletons -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-          @for (i of [0, 1, 2, 3, 4, 5]; track i) {
-            <div class="space-y-2">
-              <app-skeleton width="w-24" height="h-4" />
-              <app-skeleton width="w-full" height="h-10" rounded="lg" />
-            </div>
-          }
+      @if (!viewingSelf()) {
+        <div class="group">
+          <a
+            class="action danger"
+            routerLink="/users/point-balances"
+            [queryParams]="{ delete: personId() }"
+            aria-describedby="delete-guidance"
+            >Delete account</a
+          >
+          <span class="muted" id="delete-guidance">
+            Review what will be deleted and choose a new manager for any remaining reports.
+          </span>
         </div>
-        <!-- Submit Button Skeleton -->
-        <div class="flex justify-end">
-          <app-skeleton width="w-32" height="h-10" rounded="lg" />
-        </div>
-      </div>
-    </div>
-  </div>
-}
+      }
+    </section>
 
-<app-confirm-box
-  [message]="modalMessage()"
-  [outputKey]="outputKey()"
-  [(isOpen)]="confirmModalOpen"
-  (confirmed)="handleConfirmEvent($event)"
-></app-confirm-box>
+    <app-confirm-box
+      [message]="modalMessage()"
+      [title]="accessLabel() + '?'"
+      confirmText="Queue email"
+      [isOpen]="confirmModalOpen()"
+      (isOpenChange)="closeConfirmation()"
+      (confirmed)="queueAccessEmail()"
+    />
+  } @else {
+    <p role="status">Checking account…</p>
+  }
+</main>

@@ -1,299 +1,416 @@
-<div>
-  <!-- Mobile: Show message to use desktop -->
-  <div
-    class="sm:hidden flex flex-col items-center justify-center py-12 px-6 bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700"
-  >
-    <div
-      class="w-16 h-16 rounded-full bg-gradient-to-br from-neutral-100 to-neutral-200 dark:from-neutral-800 dark:to-neutral-700 flex items-center justify-center mb-4 shadow-inner"
-    >
-      <i class="pi pi-desktop text-2xl text-neutral-400"></i>
-    </div>
-    <h3 class="text-lg font-semibold text-base-content mb-2">Desktop Required</h3>
-    <p class="text-sm text-base-content/60 text-center">
-      The DPM type editor requires a larger screen. Please use a tablet or desktop device.
-    </p>
-  </div>
-
-  <!-- Desktop: Show the editor -->
-  @if (dpmEditForm) {
-    <div class="hidden sm:flex justify-end gap-2 mb-4">
-      <app-button
-        variant="primary"
-        size="sm"
-        (click)="addGroup()"
-        appTooltip="Add DPM Group"
-        tooltipPosition="top"
-      >
-        <i class="pi pi-plus mr-1"></i>
-        Add Group
-      </app-button>
-      <app-button
-        variant="ghost"
-        size="sm"
-        (click)="confirmReset()"
-        [disabled]="formMatchesOriginal()"
-        appTooltip="Reset Changes"
-        tooltipPosition="top"
-      >
-        <i class="pi pi-refresh"></i>
-      </app-button>
-    </div>
-  }
-
-  @if (dpmEditForm) {
-    <form [formGroup]="dpmEditForm" cdkDropListGroup class="hidden sm:block">
-      <div
-        cdkDropList
-        formArrayName="groups"
-        class="groups-container"
-        style="display: flex; flex-direction: column; gap: 1rem"
-        [cdkDropListData]="groupsFormArray.controls"
-        [cdkDropListSortingDisabled]="false"
-        [cdkDropListAutoScrollStep]="10"
-        (cdkDropListDropped)="dropGroups($event)"
-      >
-        @for (
-          groupControl of groupsFormArray.controls;
-          track groupControl.value.id;
-          let groupIndex = $index
+@if (authorized()) {
+  <main class="m3-workflow stack numbers">
+    <header class="group between">
+      <h1 tabindex="-1">DPM types</h1>
+      @if (draft(); as d) {
+        @if (
+          !busy() &&
+          !failed() &&
+          !d.editor &&
+          !latest() &&
+          !reviewing() &&
+          !pending() &&
+          !discarding()
         ) {
-          <app-card
-            [formGroupName]="groupIndex"
-            cdkDrag
-            (cdkDragStarted)="onDragStarted()"
-            (cdkDragMoved)="onDragMoved($event)"
-            (cdkDragEnded)="onDragEnded()"
-            variant="default"
-            [hover]="true"
-            class="w-full cursor-move border-2 group-card"
-            [ngClass]="{
-              'border-base-300': getGroupErrorCount(groupControl) === 0,
-              'border-error': getGroupErrorCount(groupControl) > 0,
-            }"
+          <button
+            id="add-group"
+            class="action outline"
+            type="button"
+            (click)="open(d.groups.length)"
           >
-            <!-- Drag Handle -->
-            <div class="flex items-center gap-3 mb-4">
-              <div class="text-base-content/40 cursor-move" cdkDragHandle>
-                <i class="pi pi-bars text-lg"></i>
-              </div>
-              <textarea
-                appAutoResize
-                id="dpmGroupName-{{ groupControl.value.id }}"
-                rows="1"
-                class="form-textarea form-textarea-compact grow text-xl font-semibold"
-                placeholder="Group Name"
-                formControlName="name"
-                [ngClass]="{
-                  'form-textarea-error': groupNameHasErrors(groupControl),
-                }"
-              ></textarea>
-
-              <!-- Error Badge -->
-              @if (getGroupErrorCount(groupControl) > 0) {
-                <span class="group-error-badge">
-                  <i class="pi pi-exclamation-triangle text-xs"></i>
-                  {{ getGroupErrorCount(groupControl) }}
-                  {{ getGroupErrorCount(groupControl) === 1 ? 'error' : 'errors' }}
-                </span>
+            Add group
+          </button>
+        }
+      }
+    </header>
+    @if (failed()) {
+      <div class="notice" role="alert">
+        Couldn’t check DPM types or saved changes.
+        <button type="button" class="action outline" (click)="load()">Retry</button>
+      </div>
+    } @else if (busy()) {
+      <p role="status">{{ busy() }}</p>
+    } @else {
+      @if (notice() && !pending()) {
+        <p id="staged" tabindex="-1" role="status" class="notice">{{ notice() }}</p>
+      }
+      @if (error() && !field()) {
+        <p class="notice" role="alert" tabindex="-1">{{ error() }}</p>
+      }
+      @if (reviewing() || pending()) {
+        @let ticket = pending();
+        @if (overview(); as summary) {
+          <section class="stack">
+            <div>
+              <h2 tabindex="-1">
+                {{
+                  ticket?.status === 'UNKNOWN'
+                    ? 'Save unconfirmed'
+                    : ticket && !reviewing()
+                      ? 'Saved review'
+                      : 'Review changes'
+                }}
+              </h2>
+              @if (ticket) {
+                <p class="muted">Reference {{ ticket.requestId }}</p>
               }
-
-              <div
-                class="grid flex-none"
-                [ngClass]="{
-                  'grid-cols-2 gap-2': groupControl.value.dpms.length === 0,
-                }"
-              >
-                <app-button
-                  variant="primary"
-                  size="sm"
-                  (click)="addDpmToGroup(groupControl)"
-                  appTooltip="Add DPM"
-                  tooltipPosition="top"
-                >
-                  <i class="pi pi-plus text-sm"></i>
-                </app-button>
-
-                @if (groupControl.value.dpms.length === 0) {
-                  <app-button
-                    variant="outline"
-                    size="sm"
-                    (click)="confirmRemoveGroup(groupIndex)"
-                    appTooltip="Delete Group"
-                    tooltipPosition="top"
-                  >
-                    <i class="pi pi-trash text-sm"></i>
-                  </app-button>
-                }
-              </div>
+              <p>Changes apply to future DPMs. Existing records keep their original details.</p>
             </div>
-
-            @if (groupHasErrors(groupControl)) {
-              <div class="mb-4">
-                @for (errorMessage of getGroupErrorMessages(groupControl); track errorMessage) {
-                  <p class="text-error text-sm flex items-center gap-1">
-                    <i class="pi pi-exclamation-circle"></i>
-                    {{ errorMessage }}
+            <div>
+              <h3>Removals</h3>
+              <p>
+                {{ summary.removedGroups }} groups · {{ summary.removedTypes }} types ·
+                {{ summary.losses.length }} mappings
+              </p>
+              @if (summary.losses.length) {
+                <h3 class="loss">AutoGen mappings to remove</h3>
+                @for (loss of summary.losses; track $index) {
+                  <p class="line">{{ loss }}</p>
+                }
+                @if (summary.stopped) {
+                  <p class="notice" role="alert">
+                    AutoGen will stop generating DPMs until you map a color.
                   </p>
+                }
+              }
+            </div>
+            @if (summary.changes.length) {
+              <div>
+                <h3>Catalog changes</h3>
+                @for (line of summary.changes; track $index) {
+                  <p class="line">{{ line }}</p>
                 }
               </div>
             }
-
-            <!-- Column Headers -->
-            <div class="dpm-header-row">
-              <div></div>
-              <div>Name</div>
-              <div>Points</div>
-              <div class="header-color">
-                Color
-                <i
-                  class="pi pi-info-circle text-xs cursor-help"
-                  appTooltip="Colors link DPMs to WhenToWork shifts for Autogen"
-                  tooltipPosition="top"
-                ></i>
-              </div>
-              <div></div>
-            </div>
-
-            <div
-              cdkDropList
-              formArrayName="dpms"
-              [cdkDropListData]="{
-                groupControl: groupControl,
-                controls: getDpmsFormArray(groupControl).controls,
-              }"
-              class="dpm-list space-y-3"
-              (cdkDropListDropped)="dropDpms($event, groupControl)"
-            >
-              @for (
-                dpmControl of getDpmsFormArray(groupControl).controls;
-                track dpmControl.value.id;
-                let dpmIndex = $index
-              ) {
-                <div
-                  class="dpm-type-box"
-                  cdkDrag
-                  (cdkDragStarted)="onDragStarted()"
-                  (cdkDragEnded)="onDragEnded()"
-                  [formGroupName]="dpmIndex"
-                >
-                  <div class="dpm-data-row">
-                    <!-- Drag Handle -->
-                    <div
-                      class="text-base-content/30 cursor-move flex items-center justify-center"
-                      cdkDragHandle
+            @if (ticket && !reviewing()) {
+              @if (outdatedReview()) {
+                <p role="alert">
+                  DPM types changed since this review. Cancel the save to compare your edits with
+                  the latest catalog.
+                </p>
+              }
+              @if (ticket.status === 'UNKNOWN') {
+                <p role="alert">
+                  Check status before trying again. If the result stays unclear, give the reference
+                  to a UTS administrator.
+                </p>
+              }
+              <div class="group">
+                <button type="button" class="action outline" (click)="send(ticket, 'check')">
+                  Check status
+                </button>
+                @if (ticket.status === 'REGISTERED') {
+                  <button type="button" class="action" (click)="send(ticket, 'cancel')">
+                    Cancel save
+                  </button>
+                  @if (!outdatedReview()) {
+                    <button
+                      type="button"
+                      class="action primary"
+                      (click)="reviewing.set(true); focusReview()"
                     >
-                      <i class="pi pi-ellipsis-v text-sm"></i>
-                    </div>
-
-                    <!-- Name -->
-                    <div>
-                      <textarea
-                        appAutoResize
-                        id="dpmName-{{ dpmControl.value.id }}"
-                        rows="1"
-                        class="form-textarea form-textarea-compact w-full"
-                        placeholder="DPM Name"
-                        formControlName="name"
-                        [ngClass]="{
-                          'form-textarea-error':
-                            dpmHasErrors(dpmControl, 'name') ||
-                            dpmNameIsDuplicated(groupControl, dpmControl),
-                        }"
-                      ></textarea>
-                    </div>
-
-                    <!-- Points -->
-                    <div class="flex items-center">
-                      <input
-                        id="dpmPoints-{{ dpmControl.value.id }}"
-                        class="form-input form-input-sm w-16"
-                        formControlName="points"
-                        type="number"
-                        [ngClass]="{
-                          'form-input-error': dpmHasErrors(dpmControl, 'points'),
-                        }"
-                      />
-                    </div>
-
-                    <!-- Color -->
-                    <app-color-dropdown
-                      [colors]="dpmColors()"
-                      [selectedColor]="dpmColors() | colorById: dpmControl.value.color?.colorId"
-                      [usedColorIds]="getUsedColorIds(dpmControl.value.id)"
-                      (colorSelected)="onColorSelected(dpmControl, $event)"
-                    />
-
-                    <!-- Actions -->
-                    <div class="flex justify-center delete-btn-wrapper">
-                      <app-button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        class="delete-btn"
-                        (click)="confirmRemoveDpmFromGroup(groupControl, dpmIndex)"
-                        appTooltip="Delete DPM"
-                        tooltipPosition="top"
-                      >
-                        <i class="pi pi-trash text-sm"></i>
-                      </app-button>
-                    </div>
-                  </div>
-
-                  <!-- Error Messages -->
-                  @if (getDpmErrorMessages(groupControl, dpmControl).length > 0) {
-                    <div class="mt-2 pl-8">
-                      @for (
-                        errorMessage of getDpmErrorMessages(groupControl, dpmControl);
-                        track errorMessage
-                      ) {
-                        <p class="text-error text-sm flex items-center gap-1">
-                          <i class="pi pi-exclamation-circle"></i>
-                          {{ errorMessage }}
-                        </p>
-                      }
-                    </div>
+                      Review saved changes
+                    </button>
                   }
-                </div>
+                } @else if (ticket.missing && ticket.registration) {
+                  <button type="button" class="action primary" (click)="send(ticket, 'retry')">
+                    Retry registration
+                  </button>
+                }
+              </div>
+            } @else {
+              @if (summary.signs) {
+                <label class="group confirm">
+                  <input
+                    type="checkbox"
+                    [checked]="signConfirmed()"
+                    (change)="signConfirmed.set($any($event.target).checked)"
+                  />
+                  Confirm point sign changes
+                </label>
+              }
+              <div class="group between">
+                <button type="button" class="action" (click)="back()">
+                  {{ ticket ? 'Back to saved review' : 'Back to editing' }}
+                </button>
+                <button
+                  type="button"
+                  class="action primary"
+                  [disabled]="summary.signs && !signConfirmed()"
+                  (click)="ticket ? send(ticket, 'execute') : save()"
+                >
+                  Save changes
+                </button>
+              </div>
+            }
+          </section>
+        }
+      } @else if (draft(); as d) {
+        @if (d.editor; as ed) {
+          @let isGroup = ed.type === undefined;
+          @let source = d.groups[ed.source];
+          @let original = ed.type !== undefined ? source.types[ed.type] : source;
+          <form class="stack" (submit)="$event.preventDefault(); stage()">
+            <div>
+              <h2>{{ original ? 'Edit' : 'Add' }} {{ isGroup ? 'group' : 'type' }}</h2>
+              @if (original) {
+                <p class="muted">{{ source.name }}{{ !isGroup ? ' · ' + original.name : '' }}</p>
               }
             </div>
-          </app-card>
+            <div class="field">
+              <label for="name">{{ isGroup ? 'Group name' : 'Type name' }}</label>
+              <input
+                id="name"
+                class="control"
+                [attr.maxlength]="isGroup ? 500 : 255"
+                [value]="ed.name"
+                (input)="update({ name: $any($event.target).value })"
+                [attr.aria-invalid]="field() === 'name'"
+                aria-describedby="name-error"
+              />
+              <p class="error" role="alert" id="name-error">
+                {{ field() === 'name' ? error() : '' }}
+              </p>
+            </div>
+            <div class="pair">
+              @if (!isGroup) {
+                <div class="field">
+                  <label for="group">Group</label>
+                  <select
+                    class="control"
+                    id="group"
+                    (change)="destination(+$any($event.target).value)"
+                  >
+                    @for (g of d.groups; track g.id) {
+                      <option [value]="$index" [selected]="$index === ed.destination">
+                        {{ g.name }}
+                      </option>
+                    }
+                  </select>
+                </div>
+              }
+              <div class="field">
+                <label for="position">Position</label>
+                <select
+                  class="control"
+                  id="position"
+                  (change)="update({ position: +$any($event.target).value })"
+                >
+                  @for (pos of positions(ed); track pos) {
+                    <option [value]="pos" [selected]="pos === ed.position">{{ pos }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+            @if (!isGroup) {
+              <div class="pair">
+                <div class="field">
+                  <label for="points">Points</label>
+                  <input
+                    id="points"
+                    class="control"
+                    [value]="ed.points"
+                    (input)="update({ points: $any($event.target).value })"
+                    [attr.aria-invalid]="field() === 'points'"
+                    aria-describedby="points-hint points-error"
+                  />
+                  <p id="points-hint" class="muted">Whole numbers from −50 to +50.</p>
+                  <p class="error" role="alert" id="points-error">
+                    {{ field() === 'points' ? error() : '' }}
+                  </p>
+                </div>
+                <div class="field">
+                  <label for="color">WhenToWork color</label>
+                  <div class="paint">
+                    @if (color(ed.colorId); as chosen) {
+                      <span class="swatch" [style.background-color]="chosen.hex"></span>
+                    }
+                    <select
+                      id="color"
+                      class="control"
+                      (change)="update({ colorId: +$any($event.target).value || undefined })"
+                      aria-describedby="color-error color-hint"
+                      [attr.aria-invalid]="field() === 'color'"
+                    >
+                      <option value="" [selected]="ed.colorId === undefined">None</option>
+                      @for (c of d.base.colors; track c.id) {
+                        @let used = occupied(ed, c);
+                        <option
+                          [value]="c.id"
+                          [selected]="ed.colorId === c.id"
+                          [disabled]="!c.active || !c.code.trim() || used"
+                        >
+                          {{ c.name
+                          }}{{
+                            !c.active || !c.code.trim() ? ' (inactive)' : used ? ' (in use)' : ''
+                          }}
+                        </option>
+                      }
+                    </select>
+                  </div>
+                  <p id="color-hint" class="muted">AutoGen uses this color to assign the type.</p>
+                  <p class="error" role="alert" id="color-error">
+                    {{ field() === 'color' ? error() : '' }}
+                  </p>
+                </div>
+              </div>
+            }
+            <div class="group between">
+              @if (original) {
+                <button class="action danger" type="button" (click)="stage(true)">
+                  Remove {{ isGroup ? 'group' : 'type' }}
+                </button>
+              }
+              <div class="group">
+                <button class="action" type="button" (click)="cancel(ed)">Cancel</button>
+                <button class="action primary" type="submit">Stage changes</button>
+              </div>
+            </div>
+            @if (isGroup && source?.types?.length) {
+              <p class="muted">
+                Removing this group also stages removal of its {{ source.types.length }} types.
+              </p>
+            }
+          </form>
+        } @else if (discarding()) {
+          <div class="notice">
+            <h2 id="discard-title" tabindex="-1">Discard staged changes?</h2>
+            <p>You’ll lose all unsaved edits to DPM types and groups.</p>
+            <div class="group">
+              <button type="button" class="action outline" (click)="back()">Keep editing</button>
+              <button type="button" class="action danger" (click)="discard()">
+                Discard changes
+              </button>
+            </div>
+          </div>
+        } @else if (latest(); as diff) {
+          <section class="stack">
+            <div>
+              <h2 tabindex="-1">DPM types changed</h2>
+              <p>
+                Another save changed the catalog. Compare the changes and review again before
+                saving.
+              </p>
+            </div>
+            <div>
+              <h3>Latest saved changes</h3>
+              @for (line of diff.saved.changes; track $index) {
+                <p class="line">{{ line }}</p>
+              } @empty {
+                <p>Catalog settings changed. Check the current colors.</p>
+              }
+            </div>
+            <div>
+              <h3>Your staged changes</h3>
+              @for (line of overview()?.changes; track $index) {
+                <p class="line">{{ line }}</p>
+              }
+            </div>
+            @if (diff.conflicts.length) {
+              <div class="notice">
+                <h3>Conflicts</h3>
+                @for (line of diff.conflicts; track $index) {
+                  <p>{{ line }}</p>
+                }
+                <label class="group confirm"
+                  ><input
+                    type="checkbox"
+                    (change)="accepted.set($any($event.target).checked)"
+                  />Keep the latest values for these conflicts</label
+                >
+              </div>
+            }
+            <div class="group between">
+              <button type="button" class="action" (click)="discard()">Use latest catalog</button>
+              <button
+                type="button"
+                class="action primary"
+                [disabled]="diff.conflicts.length > 0 && !accepted()"
+                (click)="reapply()"
+              >
+                Reapply changes
+              </button>
+            </div>
+          </section>
+        } @else {
+          @if (d.base.orphans.length) {
+            <p class="notice">
+              AutoGen has {{ d.base.orphans.length }} mappings to inactive types. Review changes to
+              remove them.
+            </p>
+          }
+          @if (d.undo.length || ready()) {
+            <div class="group between toolbar">
+              <span>{{ overview()?.changes?.length }} catalog changes</span>
+              <div class="group">
+                @if (d.undo.length) {
+                  <button type="button" class="action" (click)="undo()">Undo</button>
+                  <button type="button" class="action" (click)="discard()">Discard</button>
+                }
+                <button
+                  type="button"
+                  class="action primary"
+                  [disabled]="!ready()"
+                  id="review"
+                  (click)="review()"
+                >
+                  Review changes
+                </button>
+              </div>
+            </div>
+          }
+          @for (g of d.groups; track g.id; let i = $index) {
+            <section>
+              <div class="group between">
+                <h2>{{ g.name }}</h2>
+                <div class="group">
+                  <button
+                    class="action"
+                    type="button"
+                    [id]="'row-' + i + '-group'"
+                    [attr.aria-label]="'Edit group ' + g.name"
+                    (click)="open(i)"
+                  >
+                    Edit group
+                  </button>
+                  <button
+                    class="action"
+                    type="button"
+                    [id]="'row-' + i + '-' + g.types.length"
+                    [attr.aria-label]="'Add type to ' + g.name"
+                    (click)="open(i, g.types.length)"
+                  >
+                    Add type
+                  </button>
+                </div>
+              </div>
+              @for (t of g.types; track t.id; let j = $index) {
+                <button
+                  class="type"
+                  type="button"
+                  [id]="'row-' + i + '-' + j"
+                  [attr.aria-label]="'Edit ' + t.name + ' in ' + g.name"
+                  [attr.aria-describedby]="'detail-' + i + '-' + j"
+                  (click)="open(i, j)"
+                >
+                  <span>{{ t.name }}</span>
+                  <span [id]="'detail-' + i + '-' + j" class="detail">
+                    @if (color(t.colorId); as c) {
+                      <span class="mapping muted"
+                        ><span class="swatch" [style.background-color]="c.hex"></span>{{ c.name
+                        }}{{ !c.active || !c.code.trim() ? ' (inactive)' : '' }}</span
+                      >
+                    }
+                    <strong>{{ t.points | signedPoints }}</strong>
+                  </span>
+                </button>
+              } @empty {
+                <p class="muted">Add a type or remove this empty group before saving.</p>
+              }
+            </section>
+          }
         }
-      </div>
-    </form>
-
-    <div class="sticky-save-bar hidden sm:flex">
-      @if (formHasErrors() && getTotalErrorCount() > 0) {
-        <button
-          type="button"
-          class="error-indicator"
-          (click)="scrollToFirstError()"
-          appTooltip="Click to scroll to first error"
-          tooltipPosition="top"
-        >
-          <i class="pi pi-exclamation-triangle"></i>
-          <span
-            >{{ getTotalErrorCount() }} {{ getTotalErrorCount() === 1 ? 'error' : 'errors' }}</span
-          >
-          <i class="pi pi-arrow-up text-xs"></i>
-        </button>
       }
-      <app-button
-        variant="primary"
-        size="md"
-        [disabled]="
-          !dpmEditForm.valid || formMatchesOriginal() || isSaving() || formHasNonFormGroupErrors()
-        "
-        (click)="save()"
-      >
-        <i class="pi pi-save mr-2"></i>
-        Save Changes
-      </app-button>
-    </div>
-  }
-</div>
-
-<app-confirm-box
-  [message]="confirmModalMessage()"
-  [(isOpen)]="confirmModalOpen"
-  [onConfirm]="confirmModalCallback()"
-></app-confirm-box>
+    }
+  </main>
+}

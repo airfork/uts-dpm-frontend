@@ -2,7 +2,7 @@ export default interface CreateUserDto {
   email: string;
   firstname: string;
   lastname: string;
-  manager: string;
+  managerId: number;
   role: string;
   fullTime: boolean;
 }

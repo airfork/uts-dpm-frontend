@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { Router } from '@angular/router';
 import { UserService } from './user.service';
 import { NotificationService } from './notification.service';
 import { ErrorService } from './error.service';
@@ -13,7 +12,6 @@ describe('UserService', () => {
   let httpMock: HttpTestingController;
   let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
   let errorServiceSpy: jasmine.SpyObj<ErrorService>;
-  let routerSpy: jasmine.SpyObj<Router>;
 
   const BASE_URL = environment.baseUrl + '/users';
 
@@ -25,6 +23,8 @@ describe('UserService', () => {
 
   const mockUserDetail = {
     id: '1',
+    addressRevision: 0,
+    accessKind: 'RESET' as const,
     email: 'john@example.com',
     firstname: 'John',
     lastname: 'Doe',
@@ -32,7 +32,9 @@ describe('UserService', () => {
     role: 'Driver',
     manager: 'Manager Smith',
     fullTime: true,
-    managers: ['Manager Smith', 'Manager Jones'],
+    managerId: 15,
+    revision: 4,
+    reportCount: 0,
   };
 
   beforeEach(() => {
@@ -48,9 +50,6 @@ describe('UserService', () => {
       return throwError(() => new Error(message));
     });
 
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
-    routerSpy.navigate.and.returnValue(Promise.resolve(true));
-
     TestBed.configureTestingModule({
       providers: [
         UserService,
@@ -58,7 +57,6 @@ describe('UserService', () => {
         provideHttpClientTesting(),
         { provide: NotificationService, useValue: notificationServiceSpy },
         { provide: ErrorService, useValue: errorServiceSpy },
-        { provide: Router, useValue: routerSpy },
       ],
     });
 
@@ -109,7 +107,7 @@ describe('UserService', () => {
         expect(user.email).toBe('john@example.com');
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       expect(req.request.method).toBe('GET');
       req.flush(mockUserDetail);
     });
@@ -127,22 +125,21 @@ describe('UserService', () => {
         },
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       req.flush({ message: 'Password change required' }, { status: 303, statusText: 'See Other' });
     });
 
-    it('should navigate to 404 on user not found', () => {
+    it('retains the missing status for a safe return from a stale profile', () => {
       const userId = 'nonexistent';
 
       service.getUser(userId).subscribe({
         next: () => fail('Expected error'),
         error: (error) => {
-          expect(error.message).toContain('Failed to find user');
-          expect(routerSpy.navigate).toHaveBeenCalledWith(['/errors/404']);
+          expect(error.status).toBe(404);
         },
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       req.flush({ message: 'User not found' }, { status: 404, statusText: 'Not Found' });
     });
 
@@ -160,7 +157,7 @@ describe('UserService', () => {
         },
       });
 
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
+      const req = httpMock.expectOne(`${BASE_URL}/${userId}/profile`);
       req.flush({ message: 'Server error' }, { status: 500, statusText: 'Server Error' });
     });
   });
@@ -185,7 +182,9 @@ describe('UserService', () => {
     });
 
     it('should return default order for unknown role', () => {
+      const warn = spyOn(console, 'warn');
       const result = service.orderRoles('Unknown');
+      expect(warn).toHaveBeenCalledTimes(1);
 
       expect(result).toEqual(['Admin', 'Analyst', 'Driver', 'Manager', 'Supervisor']);
     });
@@ -198,41 +197,17 @@ describe('UserService', () => {
     });
   });
 
-  describe('orderManagers', () => {
-    it('should place current manager first in the list', () => {
-      const managers = ['Alice', 'Bob', 'Charlie'];
-      const result = service.orderManagers('Bob', managers);
-
-      expect(result[0]).toBe('Bob');
-      expect(result.length).toBe(3);
-    });
-
-    it('should return original list if current manager not found', () => {
-      const managers = ['Alice', 'Bob', 'Charlie'];
-      const result = service.orderManagers('Unknown', managers);
-
-      expect(result).toEqual(managers);
-    });
-
-    it('should not duplicate the current manager', () => {
-      const managers = ['Alice', 'Bob', 'Charlie'];
-      const result = service.orderManagers('Alice', managers);
-
-      const aliceCount = result.filter((m) => m === 'Alice').length;
-      expect(aliceCount).toBe(1);
-    });
-  });
-
   describe('updateUser', () => {
-    it('should send PATCH request with user data', () => {
+    it('only sends profile fields in PATCH even when given a complete account', () => {
       const userId = '1';
       const dto = {
         email: 'john@example.com',
+        addressRevision: 0,
         firstname: 'John',
         lastname: 'Updated',
         points: 60,
         role: 'Manager',
-        manager: 'Manager Smith',
+        revision: 4,
         fullTime: true,
       };
 
@@ -240,7 +215,14 @@ describe('UserService', () => {
 
       const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
       expect(req.request.method).toBe('PATCH');
-      expect(req.request.body).toEqual(dto);
+      expect(req.request.body).toEqual({
+        email: dto.email,
+        addressRevision: 0,
+        firstname: 'John',
+        lastname: 'Updated',
+        role: 'Manager',
+        revision: 4,
+      });
       req.flush(null);
     });
 
@@ -251,7 +233,7 @@ describe('UserService', () => {
         lastname: 'User',
         points: 0,
         role: 'Driver',
-        manager: 'Manager',
+        revision: 4,
         fullTime: true,
       };
       service.updateUser(dto, '1').subscribe({
@@ -267,21 +249,6 @@ describe('UserService', () => {
     });
   });
 
-  describe('getManagers', () => {
-    it('should return list of manager names', () => {
-      const managers = ['Manager A', 'Manager B', 'Manager C'];
-
-      service.getManagers().subscribe((result) => {
-        expect(result).toEqual(managers);
-        expect(result.length).toBe(3);
-      });
-
-      const req = httpMock.expectOne(`${BASE_URL}/managers`);
-      expect(req.request.method).toBe('GET');
-      req.flush(managers);
-    });
-  });
-
   describe('createUser', () => {
     it('should send POST request with new user data', () => {
       const newUser = {
@@ -289,7 +256,7 @@ describe('UserService', () => {
         firstname: 'New',
         lastname: 'User',
         role: 'Driver',
-        manager: 'Manager Smith',
+        managerId: 15,
         fullTime: true,
       };
 
@@ -307,7 +274,7 @@ describe('UserService', () => {
         firstname: 'Test',
         lastname: 'User',
         role: 'Driver',
-        manager: 'Manager Smith',
+        managerId: 15,
         fullTime: false,
       };
 
@@ -327,84 +294,23 @@ describe('UserService', () => {
     });
   });
 
-  describe('resetPointBalances', () => {
-    it('should send PATCH request to reset all points', () => {
-      service.resetPointBalances().subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/points/reset`);
-      expect(req.request.method).toBe('PATCH');
-      expect(req.request.body).toBeNull();
-      req.flush(null);
-    });
-  });
-
-  describe('deleteUser', () => {
-    it('should send DELETE request', () => {
-      const userId = '123';
-
-      service.deleteUser(userId).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
-      expect(req.request.method).toBe('DELETE');
-      req.flush(null);
+  describe('queueAccessEmail', () => {
+    it('posts only the confirmed address and link purpose to the selected account', () => {
+      service.queueAccessEmail({ id: '123', email: 'jo@example.org', kind: 'SETUP' }).subscribe();
+      const req = httpMock.expectOne({ method: 'POST', url: BASE_URL + '/123/access' });
+      expect(req.request.body).toEqual({ email: 'jo@example.org', kind: 'SETUP' });
+      req.flush(null, { status: 202, statusText: 'Accepted' });
     });
 
-    it('should call error service on failure', () => {
-      service.deleteUser('123').subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain('delete the user');
-        },
+    it('preserves status for inline recovery without triggering a second notification', () => {
+      service.queueAccessEmail({ id: '123', email: 'jo@example.org', kind: 'RESET' }).subscribe({
+        next: () => fail('Expected conflict'),
+        error: (error) => expect(error.status).toBe(409),
       });
-
-      const req = httpMock.expectOne(`${BASE_URL}/123`);
-      req.flush({ message: 'Cannot delete' }, { status: 409, statusText: 'Conflict' });
-    });
-  });
-
-  describe('sendPointsBalance', () => {
-    it('should send GET request to email user their points', () => {
-      const userId = '123';
-
-      service.sendPointsBalance(userId).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}/points`);
-      expect(req.request.method).toBe('GET');
-      req.flush(null);
-    });
-  });
-
-  describe('sendPointsBalanceAll', () => {
-    it('should send GET request to email all users their points', () => {
-      service.sendPointsBalanceAll().subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/points`);
-      expect(req.request.method).toBe('GET');
-      req.flush(null);
-    });
-  });
-
-  describe('resetPassword', () => {
-    it('should send GET request to reset user password', () => {
-      const userId = '123';
-
-      service.resetPassword(userId).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}/reset`);
-      expect(req.request.method).toBe('GET');
-      req.flush(null);
-    });
-
-    it('should call error service on failure', () => {
-      service.resetPassword('123').subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain("reset the user' password");
-        },
-      });
-
-      const req = httpMock.expectOne(`${BASE_URL}/123/reset`);
-      req.flush({ message: 'User not found' }, { status: 404, statusText: 'Not Found' });
+      httpMock
+        .expectOne(BASE_URL + '/123/access')
+        .flush(null, { status: 409, statusText: 'Conflict' });
+      expect(errorServiceSpy.errorResponse).not.toHaveBeenCalled();
     });
   });
 });

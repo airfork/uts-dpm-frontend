@@ -2,30 +2,41 @@
 
 End-to-end tests for UTS DPM using Playwright.
 
-## Running Tests
+## Running tests
 
-```bash
-# Run all tests (headless)
-npm run e2e
+Use Node 22 and Playwright Chromium. Gallery-only tests can run without an API.
 
-# Run tests with UI mode (recommended for development)
-npm run e2e:ui
-
-# Run tests in headed mode (see browser)
-npm run e2e:headed
-
-# Run specific test file
-npx playwright test login.spec.ts
-
-# Debug tests
-npx playwright test --debug
+```sh
+npx playwright test foundations.spec.ts calendar.spec.ts dialog.spec.ts fields.spec.ts ledger.spec.ts
 ```
+
+For connected tests use a separate local backend redesign checkout with Java 21, Docker and no active profiles or credentials. Run `./paired.sh start` there in the foreground. See the backend's `docs/paired.md`. In another shell set `DPM_PAIR` to that checkout, then run from this frontend root.
+
+```sh
+export DPM_PAIR=/absolute/path/to/backend/redesign
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+Playwright starts its own Angular server on port 4200. The launcher owns the API on port 8080 and a disposable PostgreSQL container. Use a single worker and keep both ports free before startup. Each connected scenario resets the test database, recording mailbox and signing key. A restart within a scenario retains all three. No live accounts or external providers are needed.
+
+Use `import { test, expect } from './fixtures/paired'` for connected specs. Use `fixtures/auth.ts` for role-specific login. The shared fixture verifies the test environment, blocks external browser requests and controls resets. Use the regular Playwright import only for self-contained gallery examples.
 
 ## Test Structure
 
-- **`login.spec.ts`** - Authentication flow tests
+- **`login.spec.ts`** - Sign-in, return destinations and the legacy required password change
+- **`catalog-autogen.spec.ts`** - Staged mobile edits, stale comparison, mapping loss and synthetic shifts. Uses the paired socket to change the schedule, stop the feed and restart the API during recovery. No provider account is needed.
+- **`exports.spec.ts`** - Authorized report filters, stale preview recovery, session continuity and Excel downloads after a real roster transfer.
+- **`administration.spec.ts`** - Invitation and recovery mail, exact expiry, link reuse, account switching, revocation and overlapping address edits. The fixture requires schema 9 and seed 9. The local `advance-hour` command advances service time without waiting or changing browser time.
+- **`admin-jobs.spec.ts`** - Reviewed reset, deletion and transfers, individual and bulk mail, lost response and restart.
+- **`balances.spec.ts`** - Adjustments, employment changes, pending closures, reversals, correction mail, concurrent edits, lost replies, a second tab and service restart.
+- **`roster.spec.ts`** - Manager history and reassignment, former admin access, explicit manager selection, lost replies, competing edits and demotion with self-assignment
 - **`navigation.spec.ts`** - Routing and access control tests
-- **`dpm-creation.spec.ts`** - DPM creation workflow tests
+- **`dpm-creation.spec.ts`** - ID selection, duplicate warnings, editor navigation and draft recovery
+- **`decision-recovery.spec.ts`** - Lost replies, restart, competing tabs, review and mailbox deep links
+- **`history.spec.ts`** - Personal history, cutoff visibility, balance, focus and account isolation
+- **`continuity.spec.ts`** - Account changes, expiry, delayed replies, lost responses and restart
 
 ## Writing Tests
 
@@ -127,60 +138,9 @@ await loginPage.goto();
 await loginPage.login('testuser', 'testpass');
 ```
 
-## Test Environment Setup
+## Debugging failed tests
 
-### Prerequisites
-
-1. **Dev server running** - Playwright will start it automatically via `webServer` config
-2. **Test database** (if separate from dev) - Configure API to use test DB
-3. **Test credentials** - Create test users for each role (DRIVER, MANAGER, ADMIN)
-
-### Environment Variables (Optional)
-
-Create `.env.test` for test-specific config:
-
-```bash
-# .env.test
-API_URL=http://localhost:8080
-TEST_USERNAME=testuser
-TEST_PASSWORD=testpass
-```
-
-Load in `playwright.config.ts`:
-
-```typescript
-import dotenv from 'dotenv';
-dotenv.config({ path: '.env.test' });
-```
-
-## Continuous Integration
-
-Tests run automatically in CI via GitHub Actions.
-
-See `.github/workflows/ci.yml` (when created in Phase 0.5).
-
-## Debugging Failed Tests
-
-1. **View test report**: `npx playwright show-report`
-2. **Check screenshots**: `playwright-report/data/screenshots/`
-3. **Watch video**: `playwright-report/data/videos/`
-4. **Use trace viewer**: `npx playwright show-trace trace.zip`
-
-## Skipped Tests
-
-Many tests are currently skipped (`.skip()`) because they require:
-
-- Test authentication credentials
-- Backend test environment
-- Test data setup
-
-**To enable tests:**
-
-1. Set up test environment with backend
-2. Create test users for all roles
-3. Update test credentials in helper functions
-4. Remove `.skip()` from tests
-5. Run and verify all tests pass
+Use `npx playwright test continuity.spec.ts --debug` with the same paired environment. Screenshots and videos from failing cases are in `test-results/`. Run `npx playwright show-report` after using the default HTML reporter.
 
 ## Resources
 

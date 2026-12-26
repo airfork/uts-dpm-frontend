@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { LoginComponent } from './login.component';
@@ -16,18 +16,16 @@ describe('LoginComponent', () => {
   let routerSpy: jasmine.SpyObj<Router>;
 
   beforeEach(async () => {
-    authServiceSpy = jasmine.createSpyObj('AuthService', ['login', 'saveToken']);
+    authServiceSpy = jasmine.createSpyObj('AuthService', ['login', 'destination']);
     authServiceSpy.login.and.returnValue(of({ token: 'test-token' }));
 
+    authServiceSpy.destination.and.returnValue('/dpm?tab=new');
     notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
       'showSuccess',
       'showError',
       'showWarning',
       'showInfo',
     ]);
-
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
-    routerSpy.navigate.and.returnValue(Promise.resolve(true));
 
     await TestBed.configureTestingModule({
       imports: [LoginComponent],
@@ -36,10 +34,12 @@ describe('LoginComponent', () => {
         provideHttpClientTesting(),
         { provide: AuthService, useValue: authServiceSpy },
         { provide: NotificationService, useValue: notificationServiceSpy },
-        { provide: Router, useValue: routerSpy },
+        provideRouter([]),
       ],
     }).compileComponents();
 
+    routerSpy = TestBed.inject(Router) as jasmine.SpyObj<Router>;
+    spyOn(routerSpy, 'navigateByUrl').and.resolveTo(true);
     fixture = TestBed.createComponent(LoginComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -50,6 +50,14 @@ describe('LoginComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('links to the recovery form and supports password managers', () => {
+    expect(fixture.nativeElement.querySelector('a[href="/forgot"]')?.textContent).toContain(
+      'Forgot your password?'
+    );
+    expect(fixture.nativeElement.querySelector('#password').autocomplete).toBe('current-password');
+    expect(fixture.nativeElement.querySelector('#username').autocomplete).toBe('username');
   });
 
   describe('initialization', () => {
@@ -109,9 +117,9 @@ describe('LoginComponent', () => {
       expect(authServiceSpy.login).toHaveBeenCalledWith('test@example.com', 'password123');
     });
 
-    it('should save token on successful login', () => {
+    it('should request a destination after successful login', () => {
       component.onSubmit();
-      expect(authServiceSpy.saveToken).toHaveBeenCalledWith('test-token');
+      expect(authServiceSpy.destination).toHaveBeenCalled();
     });
 
     it('should reset form on successful login', () => {
@@ -120,9 +128,9 @@ describe('LoginComponent', () => {
       expect(component.loginFormGroup.get('password')?.value).toBeNull();
     });
 
-    it('should navigate to home on successful login', () => {
+    it('should navigate to the authorized destination on successful login', () => {
       component.onSubmit();
-      expect(routerSpy.navigate).toHaveBeenCalledWith(['/']);
+      expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/dpm?tab=new');
     });
 
     it('should set badCredentials on 401 error', () => {
@@ -148,13 +156,13 @@ describe('LoginComponent', () => {
       component.onSubmit();
 
       expect(notificationServiceSpy.showError).toHaveBeenCalledWith(
-        'Something went wrong, please try again',
+        'We couldn’t sign you in. Please try again.',
         'Error'
       );
       expect(component.loading()).toBe(false);
     });
 
-    it('should log error to console on non-401 error', () => {
+    it('should keep credentials out of the console on non-401 error', () => {
       const error = new HttpErrorResponse({
         status: 500,
         statusText: 'Server Error',
@@ -163,7 +171,7 @@ describe('LoginComponent', () => {
 
       component.onSubmit();
 
-      expect(console.error).toHaveBeenCalledWith(error);
+      expect(console.error).not.toHaveBeenCalled();
     });
   });
 

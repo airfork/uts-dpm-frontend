@@ -134,6 +134,19 @@ describe('AutocompleteComponent', () => {
     });
   });
 
+  it('clears a forced choice synchronously even on exact retyping, before blur or submit', () => {
+    fixture.componentRef.setInput('forceSelection', true);
+    fixture.componentRef.setInput('suggestions', mockSuggestions);
+    fixture.detectChanges();
+    component.writeValue('Apple');
+    const change = jasmine.createSpy('change');
+    component.registerOnChange(change);
+    component.onInputChange({ target: { value: 'Apricot' } } as unknown as Event);
+    expect(change).toHaveBeenCalledWith('');
+    component.onInputBlur();
+    expect(component.inputValue()).toBe('');
+  });
+
   describe('onInputFocus', () => {
     it('should set isFocused to true', () => {
       component.onInputFocus();
@@ -177,12 +190,12 @@ describe('AutocompleteComponent', () => {
       expect(fn).toHaveBeenCalledWith('');
     }));
 
-    it('should not clear value if in suggestions', fakeAsync(() => {
+    it('should not clear a committed suggestion', fakeAsync(() => {
       fixture.componentRef.setInput('forceSelection', true);
       fixture.componentRef.setInput('suggestions', mockSuggestions);
       fixture.detectChanges();
 
-      component.inputValue.set('Apple');
+      component.selectSuggestion('Apple');
 
       component.onInputBlur();
       tick(200);
@@ -190,7 +203,7 @@ describe('AutocompleteComponent', () => {
       expect(component.inputValue()).toBe('Apple');
     }));
 
-    it('should close panel after delay', fakeAsync(() => {
+    it('should close panel on blur', fakeAsync(() => {
       component.isOpen.set(true);
       component.onInputBlur();
       tick(200);

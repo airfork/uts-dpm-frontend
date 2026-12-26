@@ -6,7 +6,6 @@ import { NavbarComponent } from '../../ui/navbar/navbar.component';
   selector: 'app-dpms',
   templateUrl: './dpms.component.html',
   imports: [RouterOutlet, NavbarComponent],
+  styleUrl: '../../shared/task-container.css',
 })
-export class DpmsComponent {
-  constructor() {}
-}
+export class DpmsComponent {}

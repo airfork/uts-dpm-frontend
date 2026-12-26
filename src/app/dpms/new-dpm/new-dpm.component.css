@@ -1,0 +1,46 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+.choices,
+.shift {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shift {
+  grid-template-columns: minmax(0, 1.65fr) repeat(4, minmax(0, 1fr));
+}
+.summary {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+}
+.notes {
+  white-space: pre-wrap;
+}
+#count {
+  font-size: var(--caption);
+}
+form {
+  container-type: inline-size;
+}
+@media (max-width: 49rem) {
+  .shift {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  app-service-date {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 40rem) {
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (width < 16rem) {
+  .shift {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

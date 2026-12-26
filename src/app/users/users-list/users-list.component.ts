@@ -1,285 +1,290 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
-  ChangeDetectorRef,
   Component,
-  OnInit,
-  signal,
+  computed,
+  DestroyRef,
+  ElementRef,
   inject,
-  ViewChild,
+  Injector,
+  signal,
 } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { Person } from '../../models/roster';
+import { AuthService } from '../../services/auth.service';
+import { RosterService } from '../../services/roster.service';
 import { UserService } from '../../services/user.service';
-import UsernameDto from '../../models/username-dto';
-import { FormatService } from '../../services/format.service';
-import { first } from 'rxjs';
-import { ActivatedRoute, Router } from '@angular/router';
+import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
+import { NoticeComponent } from '../../ui/notice/notice.component';
 import { ListTab } from '../shared/tab.types';
-import { LIST_EMAIL_MESSAGE, LIST_RESET_MESSAGE, ListOutputKey } from '../shared/confirm-box-info';
-import { NotificationService } from '../../services/notification.service';
-import { UserFormComponent } from '../user-form/user-form.component';
-import { ConfirmBoxComponent } from '../../ui/confirm-box/confirm-box.component';
-import { NamePipe } from '../../shared/pipes/NamePipe';
-import { DataTableComponent } from '../../ui/data-table/data-table.component';
-import { TableColumn } from '../../ui/data-table/data-table.types';
-import { PageHeaderComponent } from '../../ui/page-header/page-header.component';
-import { EmptyStateComponent } from '../../ui/empty-state/empty-state.component';
-import { NgClass } from '@angular/common';
-import {
-  SkeletonComponent,
-  TableSkeletonComponent,
-  CardSkeletonComponent,
-} from '../../ui/skeleton';
+import { AdminDrafts, UserFormComponent } from '../user-form/user-form.component';
+
+const emptyFilters = { search: '', assigned: false, managerId: 0, role: '' };
+
+interface DirectoryState {
+  admin: boolean;
+  filters: typeof emptyFilters;
+  desktopSize: number;
+  offset: number;
+  id: number | null;
+  scroll: number;
+}
 
 @Component({
   selector: 'app-users-list',
   templateUrl: './users-list.component.html',
+  styleUrl: './users-list.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    NgClass,
-    UserFormComponent,
-    ConfirmBoxComponent,
-    NamePipe,
-    DataTableComponent,
-    PageHeaderComponent,
-    EmptyStateComponent,
-    SkeletonComponent,
-    TableSkeletonComponent,
-    CardSkeletonComponent,
-  ],
+  imports: [RouterLink, SignedPointsPipe, NoticeComponent, UserFormComponent],
+  host: {
+    '(window:pageshow)': '$event.persisted && resume()',
+    '(document:visibilitychange)': 'resume()',
+  },
 })
-export class UsersListComponent implements OnInit {
-  private userService = inject(UserService);
-  private formatService = inject(FormatService);
-  private notificationService = inject(NotificationService);
-  private changeDetector = inject(ChangeDetectorRef);
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
+export class UsersListComponent {
+  private readonly auth = inject(AuthService);
+  private readonly api = inject(RosterService);
+  private readonly users = inject(UserService);
+  private readonly destroy = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly owner = this.auth.userData.accountId;
+  private readonly compact = toSignal(inject(BreakpointObserver).observe('(max-width: 42.5rem)'), {
+    requireSync: true,
+  });
+  private fetching?: Subscription;
+  private readonly scopeChanged = signal(false);
+  protected readonly admin = this.auth.userData.role === 'ADMIN';
+  protected readonly tab = signal<ListTab>('search');
+  protected readonly creating = signal(false);
+  protected readonly loading = signal(false);
+  protected readonly failed = signal(false);
+  protected readonly missing = signal(false);
+  protected readonly filters = signal(emptyFilters);
+  protected readonly roles = this.users.orderRoles('Admin');
+  protected readonly desktopSize = signal(10);
+  protected readonly rows = signal<Person[]>([]);
+  protected readonly managers = computed(() => this.rows().filter((row) => row.eligible));
+  protected readonly reviewers = computed(() => {
+    const assigned = new Set(this.rows().map((row) => row.managerId));
+    return this.rows().filter((row) => row.eligible || assigned.has(row.id));
+  });
+  protected readonly labels = computed(
+    () => new Map(this.reviewers().map((row) => [row.id, this.label(row)]))
+  );
+  protected readonly filtered = computed(() => {
+    const { search, assigned, managerId, role } = this.filters();
+    const query = search.trim().toLowerCase();
+    return this.rows().filter(
+      (row) =>
+        (!assigned || row.assignedToMe) &&
+        (!managerId || row.managerId === managerId) &&
+        (!role || row.role === role) &&
+        (this.label(row).toLowerCase().includes(query) ||
+          (this.admin && row.email?.toLowerCase().includes(query)))
+    );
+  });
 
-  @ViewChild(DataTableComponent) dataTable?: DataTableComponent<UsernameDto>;
+  // Keep the same person in view when size changes or the server reorders a page.
+  private readonly anchor = signal<number | null>(null);
+  private readonly offset = signal(0);
+  protected readonly size = computed(() => (this.compact().matches ? 10 : this.desktopSize()));
+  protected readonly start = computed(() => {
+    const rows = this.filtered();
+    const index = rows.findIndex((row) => row.id === this.anchor());
+    const position = index < 0 ? Math.min(this.offset(), rows.length - 1) : index;
+    return Math.floor(Math.max(0, position) / this.size()) * this.size();
+  });
+  protected readonly visible = computed(() =>
+    this.filtered().slice(this.start(), this.start() + this.size())
+  );
 
-  users = signal<UsernameDto[] | null>(null);
-  filteredUsers = signal<UsernameDto[]>([]);
-  activeTabName = signal<string>('search');
-  isInitialLoad = signal(true);
-  managers = signal<string[] | null>(null);
-  modalOpen = signal(false);
-  modalMessage = signal('');
-  outputKey = signal<ListOutputKey>('email');
-
-  // State preservation
-  searchTerm = signal('');
-  initialFirst = signal(0);
-  private readonly PAGE_SIZE = 10;
-  private isRestoringState = false;
-
-  columns: TableColumn<UsernameDto>[] = [
-    { field: 'name', header: 'Last Name' },
-    { field: 'name', header: 'First Name' },
-  ];
-
-  ngOnInit() {
-    // Restore state from query params
-    this.isRestoringState = true;
-    this.route.queryParamMap.pipe(first()).subscribe((value) => {
-      const tab = value.get('tab') as ListTab;
-      if (tab) {
-        this.activeTabName.set(tab); // Set tab without triggering URL save
-
-        // Load managers if restoring to create tab
-        if (tab === 'create' && !this.managers()) {
-          this.userService
-            .getManagers()
-            .pipe(first())
-            .subscribe((managers) => {
-              this.managers.set(managers);
-              this.changeDetector.detectChanges();
-            });
-        }
+  constructor() {
+    const route = inject(ActivatedRoute);
+    const router = inject(Router);
+    route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      if (params.has('search')) {
+        void router.navigate([], {
+          relativeTo: route,
+          queryParams: { search: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
       }
-
-      // Restore search term
-      const search = value.get('search');
-      if (search) {
-        this.searchTerm.set(search);
-      }
-
-      // Restore page
-      const page = value.get('page');
-      if (page) {
-        const pageNum = parseInt(page, 10);
-        if (!isNaN(pageNum) && pageNum > 0) {
-          this.initialFirst.set((pageNum - 1) * this.PAGE_SIZE);
-        }
-      }
-
-      this.isRestoringState = false;
     });
+    const saved = this.auth.taskState<DirectoryState>('directory');
+    if (saved && saved.admin === this.admin) {
+      this.filters.set(saved.filters);
+      this.desktopSize.set(saved.desktopSize);
+      this.offset.set(saved.offset);
+      this.anchor.set(saved.id);
+    }
+    this.refresh(saved?.admin === this.admin ? saved.scroll : undefined);
+  }
 
-    this.userService
-      .getUserNames()
-      .pipe(first())
-      .subscribe((users) => {
-        this.users.set(users);
-        // Apply search filter if we have a search term from URL
-        const search = this.searchTerm();
-        if (search) {
-          this.filteredUsers.set(
-            users.filter((user) => user.name.toLowerCase().includes(search.toLowerCase()))
-          );
-        } else {
-          this.filteredUsers.set(users);
-        }
-        this.changeDetector.detectChanges();
+  protected authorized() {
+    const user = this.auth.userData;
+    return (
+      !this.scopeChanged() &&
+      user.accountId === this.owner &&
+      !user.changeRequired &&
+      user.role === (this.admin ? 'ADMIN' : 'MANAGER')
+    );
+  }
 
-        // Set initial page after data loads (needs timeout for view to update)
-        const initialPage = this.initialFirst();
-        if (initialPage > 0 && this.dataTable) {
-          setTimeout(() => {
-            this.dataTable?.goToPage(Math.floor(initialPage / this.PAGE_SIZE));
-          });
-        }
+  protected label(row: Person) {
+    return row.distinguishingLabel ? row.name + ' · ' + row.distinguishingLabel : row.name;
+  }
 
-        // Disable initial load animation after first render
-        setTimeout(() => this.isInitialLoad.set(false), 500);
+  protected hasCreationDraft() {
+    return this.admin && !!this.auth.taskState<AdminDrafts>('admin')?.['create'];
+  }
+
+  protected activate(tab: ListTab) {
+    if (tab === this.tab()) return;
+    this.tab.set(tab);
+    if (tab === 'create' && !this.hasCreationDraft()) this.creating.set(true);
+    this.refresh();
+  }
+
+  protected resume() {
+    if (document.hidden) return;
+    const focused = this.host.nativeElement.querySelector('[data-person-id]:focus');
+    this.refresh(focused ? window.scrollY : undefined);
+  }
+
+  // A role change can still produce a successful response from this shared endpoint.
+  private matchesRole(rows: Person[]) {
+    if (!Array.isArray(rows)) return false;
+    if (this.admin) {
+      return (
+        rows.some((row) => row?.id === this.owner && row.role === 'Admin') &&
+        rows.every((row) => Number.isSafeInteger(row?.revision))
+      );
+    }
+    return rows.every(
+      (row) =>
+        row &&
+        row.revision === undefined &&
+        row.email === undefined &&
+        row.eligible === undefined &&
+        (row.id !== this.owner || row.role === 'Manager')
+    );
+  }
+
+  protected refresh(scroll?: number) {
+    this.fetching?.unsubscribe();
+    // Keep an in-progress create choice valid until the new options arrive.
+    if (!this.admin) this.rows.set([]);
+    if (!this.authorized()) return;
+    this.failed.set(false);
+    this.loading.set(true);
+    this.fetching = this.api
+      .list()
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: (response) => {
+          this.loading.set(false);
+          if (!this.authorized()) return;
+          const rows = response?.rows;
+          if (!this.matchesRole(rows)) {
+            this.scopeChanged.set(true);
+            this.accessLost();
+            this.auth.interrupt(403);
+            return;
+          }
+          this.rows.set(this.admin ? rows : rows.filter((row) => row.assignedToMe));
+          if (this.tab() === 'create') this.creating.set(true);
+          const id = this.anchor();
+          if (id !== null && !this.filtered().some((row) => row.id === id)) {
+            this.missing.set(true);
+            this.anchor.set(null);
+          }
+          if (scroll !== undefined && id !== null) this.reveal(this.anchor(), scroll);
+        },
+        error: ({ status }) => {
+          if ([401, 403, 303].includes(status)) return this.accessLost();
+          this.rows.set([]);
+          this.loading.set(false);
+          this.failed.set(true);
+        },
       });
   }
 
-  getInitials(name: string): string {
-    const parts = name.split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    }
-    return name.substring(0, 2).toUpperCase();
+  protected accessLost() {
+    this.fetching?.unsubscribe();
+    this.rows.set([]);
+    this.filters.set(emptyFilters);
+    this.tab.set('search');
+    this.creating.set(false);
+    this.loading.set(false);
+    this.failed.set(true);
+    this.auth.rememberTask('directory', this.owner, null, false);
   }
 
-  activateTab(tab: ListTab | string) {
-    this.activeTabName.set(tab);
-    this.saveStateToUrl();
-
-    // Load managers when switching to create tab
-    if (tab === 'create' && !this.managers()) {
-      this.userService
-        .getManagers()
-        .pipe(first())
-        .subscribe((managers) => {
-          this.managers.set(managers);
-          this.changeDetector.detectChanges();
-        });
-    }
+  protected filter(update: Partial<typeof emptyFilters>) {
+    this.filters.update((filters) => ({ ...filters, ...update }));
+    this.anchor.set(null);
+    this.offset.set(0);
+    this.missing.set(false);
+    this.remember();
+    this.refresh();
   }
 
-  filterUsers($event: Event) {
-    const users = this.users();
-    if (!users) return;
-
-    const target = $event.target as HTMLInputElement;
-    const searchValue = target.value;
-    this.searchTerm.set(searchValue);
-    this.filteredUsers.set(
-      users.filter((user) => user.name.toLowerCase().includes(searchValue.toLowerCase()))
-    );
-
-    // Reset to first page when searching and save state
-    if (this.dataTable) {
-      this.dataTable.goToPage(0);
-    }
-    this.saveStateToUrl();
+  protected clear() {
+    this.filter(emptyFilters);
+    this.reveal(null);
   }
 
-  clearSearch() {
-    const users = this.users();
-    if (!users) return;
-
-    this.searchTerm.set('');
-    this.filteredUsers.set(users);
-
-    // Reset to first page and save state
-    if (this.dataTable) {
-      this.dataTable.goToPage(0);
-    }
-    this.saveStateToUrl();
+  protected turn(delta: number) {
+    const index = this.start() + delta * this.size();
+    const row = this.filtered()[index];
+    if (!row) return;
+    this.offset.set(index);
+    this.anchor.set(row.id);
+    this.missing.set(false);
+    this.remember();
+    if (this.admin) this.reveal(row.id);
+    else this.refresh(window.scrollY);
   }
 
-  onPageChange(event: { page: number; rows: number; first: number }) {
-    this.saveStateToUrl(event.page + 1);
+  protected resize(size: number) {
+    this.desktopSize.set(size);
+    this.remember();
+    if (!this.admin) this.refresh(window.scrollY);
   }
 
-  handlerUserClick(id: number) {
-    this.router.navigate([`/users/${id}`]);
-  }
-
-  sendEmailClick() {
-    this.outputKey.set('email');
-    this.modalMessage.set(LIST_EMAIL_MESSAGE);
-    this.modalOpen.set(true);
-  }
-
-  resetPointsClick() {
-    this.outputKey.set('reset');
-    this.modalMessage.set(LIST_RESET_MESSAGE);
-    this.modalOpen.set(true);
-  }
-
-  handleConfirmEvent($event: string) {
-    switch ($event as ListOutputKey) {
-      case 'email':
-        this.sendPointsBalanceAll();
-        break;
-      case 'reset':
-        this.resetPointBalances();
-        break;
-      default:
-        console.warn('Unknown user list output event: ' + $event);
-    }
-  }
-
-  get format() {
-    return this.formatService;
-  }
-
-  private resetPointBalances() {
-    this.userService
-
-      .resetPointBalances()
-      .pipe(first())
-      .subscribe(() =>
-        this.notificationService.showSuccess('Part-timer point balances have been reset')
-      );
-  }
-
-  private saveStateToUrl(page?: number) {
-    // Skip URL updates during initial state restoration
-    if (this.isRestoringState) return;
-
-    const queryParams: Record<string, string | null> = {
-      tab: this.activeTabName(),
+  protected remember(id: number | null = null) {
+    const state: DirectoryState = {
+      admin: this.admin,
+      filters: this.filters(),
+      desktopSize: this.desktopSize(),
+      offset: this.start(),
+      id,
+      scroll: window.scrollY,
     };
-
-    // Only save search/page if on search tab
-    if (this.activeTabName() === 'search') {
-      const search = this.searchTerm();
-      queryParams['search'] = search || null;
-
-      // Use provided page or get from data table
-      const currentPage = page ?? (this.dataTable ? this.dataTable.currentPage() + 1 : 1);
-      queryParams['page'] = currentPage > 1 ? String(currentPage) : null;
-    } else {
-      // Clear search/page params when not on search tab
-      queryParams['search'] = null;
-      queryParams['page'] = null;
-    }
-
-    this.router.navigate(['.'], {
-      relativeTo: this.route,
-      queryParams,
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
+    this.auth.rememberTask('directory', this.owner, state, false);
   }
 
-  private sendPointsBalanceAll() {
-    this.userService
-      .sendPointsBalanceAll()
-      .pipe(first())
-      .subscribe(() => this.notificationService.showSuccess('Emails have been queued'));
+  protected focusRow(id: number) {
+    this.anchor.set(id);
+    this.offset.set(this.start());
+  }
+
+  private reveal(id: number | null, scroll?: number) {
+    afterNextRender(
+      () => {
+        const selector = id === null ? '#userSearch' : '[data-person-id="' + id + '"]';
+        const target = this.host.nativeElement.querySelector<HTMLElement>(selector);
+        if (!target) return;
+        if (scroll !== undefined) window.scrollTo({ top: scroll, behavior: 'instant' });
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'nearest' });
+      },
+      { injector: this.injector }
+    );
   }
 }

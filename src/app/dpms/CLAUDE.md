@@ -19,6 +19,6 @@ DPM (Driver Performance Marker) management features including creation, editing,
 | `edit-dpms/` | Ordered catalog with review and undo    | Admin DPM type configuration |
 | `approvals/` | DPM approval queue for managers         | Approving/denying DPMs       |
 | `autogen/`   | Daily shift review and batch receipts   | Batch DPM operations         |
-| `datagen/`   | Data generation tool for test data      | Test data creation           |
+| `datagen/`   | Authorized DPM and user balance exports | Previewing Excel reports     |
 | `dpms/`      | DPMs wrapper component                  | DPM section layout           |
 | `shared/`    | Shared DPM utilities and form helpers   | DPM form utilities           |

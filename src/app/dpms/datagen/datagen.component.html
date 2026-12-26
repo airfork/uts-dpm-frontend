@@ -1,173 +1,268 @@
-<div class="px-4 py-6 md:px-6 md:py-8">
-  <div class="max-w-5xl mx-auto">
-    <app-page-header
-      icon="pi-database"
-      title="Data Generation"
-      subtitle="Generate reports and data"
-      variant="info"
-    />
-
-    <!-- DPM Data Section -->
-    <div
-      class="bg-base-100 rounded-2xl border-l-4 border-l-primary-500 dark:border-l-primary-400 border border-neutral-200 dark:border-neutral-700 shadow-md p-6 mb-6"
-    >
-      <div class="flex items-center gap-2 mb-4">
-        <i class="pi pi-file-export text-primary-500 dark:text-primary-400"></i>
-        <h3 class="text-lg font-semibold text-base-content">DPM Data</h3>
+@if (authorized()) {
+  <main class="m3-workflow numbers">
+    <header class="group between">
+      <h1>Exports</h1>
+      <div class="group reports" role="group" aria-label="Workbook">
+        <button
+          type="button"
+          id="exportDpm"
+          class="action"
+          [attr.aria-pressed]="dpms()"
+          (click)="change({ report: 'DPMS' })"
+        >
+          DPMs
+        </button>
+        <button
+          type="button"
+          #usersButton
+          id="exportUsers"
+          class="action"
+          [attr.aria-pressed]="!dpms()"
+          (click)="change({ report: 'USERS' })"
+        >
+          User balances
+        </button>
       </div>
+    </header>
+    @if (restored()) {
+      <div class="group" role="status">
+        @if (dpms()) {
+          Restored your DPM report filters.
+          <button type="button" class="action" id="reviewSettings" (click)="reviewFilters()">
+            Review filters
+          </button>
+        } @else {
+          Restored your User balances selection.
+          <button type="button" class="action" (click)="usersButton.focus()">
+            Review selection
+          </button>
+        }
+      </div>
+    }
+    @if (dpms()) {
+      <div
+        class="filters"
+        (keydown.enter)="checkBound($event)"
+        [class.custom]="settings().range === 'CUSTOM'"
+      >
+        <div class="field">
+          <label for="basis">Filter by</label>
+          <select
+            class="control"
+            #basis
+            id="basis"
+            [value]="settings().basis"
+            (change)="change({ basis: $any(basis.value) })"
+          >
+            <option value="CREATED">Created date</option>
+            <option value="SERVICE">Service date</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="preset">Date range</label>
+          <select
+            class="control"
+            #preset
+            id="preset"
+            [value]="settings().range"
+            (change)="change({ range: $any(preset.value) })"
+          >
+            <option value="LAST_30">Last 30 days</option>
+            <option value="THIS_MONTH">This month</option>
+            <option value="LAST_MONTH">Last month</option>
+            <option value="CUSTOM">Custom</option>
+            <option value="ALL">All dates</option>
+          </select>
+        </div>
+        @if (settings().range === 'CUSTOM') {
+          <app-service-date
+            #start
+            inputId="from"
+            label="From"
+            [text]="settings().from"
+            (textChange)="change({ from: $event })"
+            [validationMessage]="issue()?.field === 'from' ? issue()!.message : ''"
+          />
+          <app-service-date
+            #end
+            inputId="through"
+            label="Through"
+            [text]="settings().to"
+            (textChange)="change({ to: $event })"
+            [validationMessage]="issue()?.field === 'to' ? issue()!.message : ''"
+          />
+        }
+      </div>
+    }
+    @if (failure()) {
+      <app-notice [message]="failure()" [failure]="true">
+        @if (!preview()) {
+          <button
+            type="button"
+            class="action outline"
+            id="retryPreview"
+            (click)="refresh(); reportStatus.focus()"
+          >
+            Try again
+          </button>
+        }
+      </app-notice>
+    }
+    <p role="status" class="notice">{{ message() }}</p>
+    @let row = preview();
+    <div class="group between result">
+      <div #reportStatus role="status" aria-atomic="true" tabindex="-1">
+        @if (row) {
+          <h2 id="sheetName">
+            {{ row.count }} {{ dpms() ? 'DPM' : 'user' }}{{ row.count === 1 ? '' : 's' }}
+          </h2>
+          <p id="sheetSummary" class="muted">
+            {{ row.scope === 'MY_DRIVERS' ? 'My drivers' : 'All users' }}
+            @if (row.count) {
+              ·
+              {{
+                row.count > row.sample.length
+                  ? 'First ' + row.sample.length + ' shown'
+                  : 'All rows shown'
+              }}
+            }
+          </p>
+          @if (dpms()) {
+            <p>{{ range() }}</p>
+          }
+          <p class="muted">{{ snapshot() }}</p>
+        } @else if (busy() === 'preview') {
+          Loading preview…
+        }
+        @if (busy() === 'download') {
+          <span class="sr-only">Preparing Excel file…</span>
+        }
+      </div>
+      <div class="download">
+        @if (dpms() && row?.count) {
+          <p class="muted">
+            Points include pending and denied DPMs. For current balances, download the User balances
+            report.
+          </p>
+        }
+        <button
+          type="button"
+          id="download"
+          class="action primary"
+          [disabled]="!!busy() || !row?.count"
+          (click)="download()"
+        >
+          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 2H5v20h14V7l-5-5v5h5M12 10v8m-3-3 3 3 3-3" />
+          </svg>
+          {{ busy() === 'download' ? 'Preparing file…' : 'Download Excel' }}
+        </button>
+      </div>
+    </div>
 
-      <form class="space-y-5" [formGroup]="dpmDataFormGroup" (ngSubmit)="getDpmData()">
-        <!-- Date Presets -->
-        <div class="flex flex-wrap gap-2">
-          @for (preset of datePresets; track preset.id) {
-            <button
-              type="button"
-              class="datagen-preset-chip"
-              [class.datagen-preset-chip-active]="selectedPreset() === preset.id"
-              (click)="applyPreset(preset.id)"
-            >
-              {{ preset.label }}
+    @if (row) {
+      @if (!row.count) {
+        <div class="empty">
+          @if (!dpms()) {
+            No users in your scope.
+          } @else if (settings().range === 'ALL') {
+            There are no DPMs to export.
+          } @else {
+            No DPMs match these {{ settings().basis === 'CREATED' ? 'creation' : 'service' }} dates.
+            <button id="allDates" type="button" class="action" (click)="showAll()">
+              Show all dates
             </button>
           }
         </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div class="flex flex-col gap-1.5">
-            <label
-              for="startDate"
-              class="block text-sm font-semibold dpm-form-label"
-              [ngClass]="{
-                '!text-error-600 dark:!text-error-400':
-                  dpmDataFormGroup.errors?.['mixedDate'] && !getAll?.value,
-              }"
-            >
-              Start Date
-            </label>
-            <app-date-picker
-              #startDatePicker
-              [inputId]="'startDate'"
-              formControlName="startDate"
-              [placeholder]="format.dpmDate(null, true)"
-              [inputClass]="
-                'w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 ' +
-                (dpmDataFormGroup.errors?.['mixedDate'] && !getAll?.value
-                  ? 'border-error-500 focus:border-error-500 focus:ring-error-500/20'
-                  : 'border-neutral-200 focus:border-primary-500 focus:ring-primary-500/20')
-              "
-              (onOpen)="onStartDateOpen()"
-            ></app-date-picker>
-            <div class="min-h-5">
-              @if (getStartTimeValidationMessages()) {
-                <p class="text-sm text-error-600 font-medium">
-                  {{ getStartTimeValidationMessages() }}
-                </p>
+      } @else {
+        <table [class.events]="dpms()">
+          <caption class="sr-only">
+            Preview of
+            {{
+              row.sample.length
+            }}
+            of
+            {{
+              row.count
+            }}
+            {{
+              dpms() ? 'DPMs' : 'users'
+            }}
+          </caption>
+          <thead>
+            <tr>
+              @if (dpms()) {
+                <th scope="col">Driver</th>
+                <th scope="col" class="detail">DPM type</th>
+                <th
+                  scope="col"
+                  [attr.aria-sort]="settings().basis === 'CREATED' ? 'descending' : null"
+                >
+                  Created
+                </th>
+                <th
+                  scope="col"
+                  [attr.aria-sort]="settings().basis === 'SERVICE' ? 'descending' : null"
+                >
+                  Service
+                </th>
+                <th scope="col" class="detail">Status</th>
+              } @else {
+                <th scope="col" aria-sort="ascending">Name</th>
+                <th scope="col">Manager</th>
               }
-            </div>
-          </div>
-
-          <div class="flex flex-col gap-1.5">
-            <label
-              for="endDate"
-              class="block text-sm font-semibold dpm-form-label"
-              [ngClass]="{
-                '!text-error-600 dark:!text-error-400':
-                  dpmDataFormGroup.errors?.['mixedDate'] && !getAll?.value,
-              }"
-            >
-              End Date
-            </label>
-            <app-date-picker
-              #endDatePicker
-              [inputId]="'endDate'"
-              formControlName="endDate"
-              [placeholder]="format.dpmDate()"
-              [inputClass]="
-                'w-full px-4 py-2.5 rounded-lg dpm-form-input border text-base-content placeholder:text-neutral-400 shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0 ' +
-                (dpmDataFormGroup.errors?.['mixedDate'] && !getAll?.value
-                  ? 'border-error-500 focus:border-error-500 focus:ring-error-500/20'
-                  : 'border-neutral-200 focus:border-primary-500 focus:ring-primary-500/20')
-              "
-              (onOpen)="onEndDateOpen()"
-            ></app-date-picker>
-            <div class="min-h-5">
-              @if (getEndTimeValidationMessages()) {
-                <p class="text-sm text-error-600 font-medium">
-                  {{ getEndTimeValidationMessages() }}
-                </p>
-              }
-            </div>
-          </div>
-
-          <div class="hidden md:flex flex-col gap-1.5">
-            <span class="block text-sm font-semibold dpm-form-label invisible">Placeholder</span>
-            <label
-              class="flex items-center gap-3 cursor-pointer h-[42px] px-4 py-2.5 rounded-lg border border-neutral-200 dpm-form-input shadow-sm hover:border-primary-300 transition-colors"
-            >
-              <input
-                id="getAllCheckbox"
-                type="checkbox"
-                class="form-checkbox form-checkbox-primary rounded"
-                formControlName="getAll"
-              />
-              <span class="text-base-content font-medium text-sm">Get All Records</span>
-            </label>
-            <div class="min-h-5"></div>
-          </div>
-        </div>
-
-        <!-- Mobile checkbox -->
-        <label class="md:hidden flex items-center gap-3 cursor-pointer">
-          <input
-            id="getAllCheckboxMobile"
-            type="checkbox"
-            class="form-checkbox form-checkbox-primary rounded"
-            formControlName="getAll"
-          />
-          <span class="text-base-content font-medium">Get All Records</span>
-        </label>
-
-        <div class="flex justify-center pt-2">
-          <app-button
-            type="submit"
-            variant="primary"
-            [disabled]="loadingDpm() || (!dpmDataFormGroup.valid && !getAll?.value)"
-          >
-            @if (loadingDpm()) {
-              <i class="pi pi-spinner pi-spin mr-2"></i>
-              Generating...
-            } @else {
-              <i class="pi pi-download mr-2"></i>
-              Generate DPM Report
+              <th scope="col" class="points">Points</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of row.sample; track $index) {
+              <tr>
+                <td>
+                  <strong
+                    >{{ item.name }}
+                    @if (item.id !== undefined) {
+                      · ID {{ item.id }}
+                    }
+                  </strong>
+                  @if (dpms()) {
+                    <span class="compact muted"
+                      >{{ item.type }} · {{ item.status }} · {{ item.points | signedPoints }}</span
+                    >
+                  }
+                </td>
+                @if (dpms()) {
+                  <td class="detail">{{ item.type }}</td>
+                  <td class="date">{{ day(item.created ?? '') }}</td>
+                  <td class="date">{{ day(item.service ?? '') }}</td>
+                  <td class="detail">{{ item.status }}</td>
+                } @else {
+                  <td>{{ item.manager || 'Unassigned' }}</td>
+                }
+                <td class="points">{{ item.points | signedPoints }}</td>
+              </tr>
             }
-          </app-button>
+          </tbody>
+        </table>
+        <div class="file-meta">
+          <details class="muted">
+            <summary>{{ row.columns.length }} columns in Excel</summary>
+            <div class="notice">
+              <strong>In workbook order</strong>
+              <p>{{ row.columns.join(' · ') }}</p>
+              @if (dpms()) {
+                <p>
+                  Date shows the service day. Created shows when the DPM was entered in Eastern
+                  time. Points shows the recorded value.
+                </p>
+              }
+            </div>
+          </details>
+          <span id="filename" class="muted">{{ row.filename }}</span>
         </div>
-      </form>
-    </div>
-
-    <!-- User Data Section -->
-    <div
-      class="bg-base-100 rounded-2xl border-l-4 border-l-secondary-500 dark:border-l-secondary-400 border border-neutral-200 dark:border-neutral-700 shadow-md p-6"
-    >
-      <div class="flex items-center gap-2 mb-4">
-        <i class="pi pi-users text-secondary-500 dark:text-secondary-400"></i>
-        <h3 class="text-lg font-semibold text-base-content">User Data</h3>
-      </div>
-
-      <p class="text-sm text-base-content/60 mb-4">
-        Export a list of all users and their current point balances.
-      </p>
-
-      <div class="flex justify-center">
-        <app-button variant="secondary" [disabled]="loadingUser()" (click)="getUserData()">
-          @if (loadingUser()) {
-            <i class="pi pi-spinner pi-spin mr-2"></i>
-            Generating...
-          } @else {
-            <i class="pi pi-download mr-2"></i>
-            Generate User Report
-          }
-        </app-button>
-      </div>
-    </div>
-  </div>
-</div>
+        @if (dpms()) {
+          <p class="muted">Excel uses “Not looked at” for DPMs shown here as Pending.</p>
+        }
+      }
+    }
+  </main>
+}

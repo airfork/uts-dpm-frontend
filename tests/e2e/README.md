@@ -27,7 +27,8 @@ Use `import { test, expect } from './fixtures/paired'` for connected specs. Use 
 
 - **`login.spec.ts`** - Sign-in, return destinations and the legacy required password change
 - **`catalog-autogen.spec.ts`** - Staged mobile edits, stale comparison, mapping loss and synthetic shifts. Uses the paired socket to change the schedule, stop the feed and restart the API during recovery. No provider account is needed.
-- **`administration.spec.ts`** - Invitation and recovery mail, exact expiry, link reuse, account switching, revocation and overlapping address edits. The fixture requires schema 7 and seed 7. The local `advance-hour` command advances service time without waiting or changing browser time.
+- **`exports.spec.ts`** - Authorized report filters, stale preview recovery, session continuity and Excel downloads after a real roster transfer.
+- **`administration.spec.ts`** - Invitation and recovery mail, exact expiry, link reuse, account switching, revocation and overlapping address edits. The fixture requires schema 8 and seed 8. The local `advance-hour` command advances service time without waiting or changing browser time.
 - **`admin-jobs.spec.ts`** - Reviewed reset, deletion and transfers, individual and bulk mail, lost response and restart.
 - **`balances.spec.ts`** - Adjustments, employment changes, pending closures, reversals, correction mail, concurrent edits, lost replies, a second tab and service restart.
 - **`roster.spec.ts`** - Manager history and reassignment, former admin access, explicit manager selection, lost replies, competing edits and demotion with self-assignment

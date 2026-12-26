@@ -15,6 +15,7 @@ const BASE_URL = environment.baseUrl + '/auth';
 
 type Task =
   | 'entry'
+  | 'exports'
   | 'catalog'
   | 'autogen'
   | 'review'

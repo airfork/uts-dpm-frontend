@@ -55,10 +55,7 @@
               "includePaths": [
                 "src/styles"
               ]
-            },
-            "allowedCommonJsDependencies": [
-              "file-saver"
-            ]
+            }
           },
           "configurations": {
             "production": {

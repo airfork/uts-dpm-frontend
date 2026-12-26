@@ -16,6 +16,7 @@ TypeScript interfaces and DTOs for API contracts and data types.
 | `dpm-detail-page.ts`     | Paginated DPM list response                   | DPM pagination           |
 | `home-dpm-dto.ts`        | Home page DPM display DTO                     | Home page DPMs           |
 | `manual.ts`              | ID-based entry and submission receipts        | Creating DPMs            |
+| `report.ts`              | Filters and server-authorized previews        | Excel exports            |
 | `review.ts`              | Queue, review snapshots and decision receipts | Reviewing DPMs           |
 | `history.ts`             | Balance and recent DPMs                       | Personal history         |
 | `catalog.ts`             | Ordered catalog, drafts and receipts          | Updating DPM types       |

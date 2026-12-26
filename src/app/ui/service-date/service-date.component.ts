@@ -7,6 +7,7 @@ import {
   inject,
   Injector,
   input,
+  model,
   OnInit,
   signal,
   viewChild,
@@ -48,7 +49,10 @@ let nextId = 0;
 export class ServiceDateComponent implements ControlValueAccessor, Validator, OnInit {
   readonly inputId = input('service-date-' + ++nextId);
   readonly label = input('Service date');
-  readonly text = signal('');
+  // A range editor must distinguish an unfinished date from an open bound.
+  readonly text = model('');
+  readonly validationMessage = input('');
+  private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   readonly disabled = signal(false);
   readonly today = inject(EASTERN_TODAY);
   readonly active = signal('');
@@ -88,6 +92,7 @@ export class ServiceDateComponent implements ControlValueAccessor, Validator, On
   }
 
   get error(): string {
+    if (this.validationMessage()) return this.validationMessage();
     if (!this.control?.touched || !this.control.invalid) return '';
     if (this.control.hasError('serviceDate')) return 'Enter a valid date in MM/DD/YYYY format.';
     return this.control.hasError('required') ? this.label() + ' is required.' : 'Check this date.';
@@ -98,7 +103,17 @@ export class ServiceDateComponent implements ControlValueAccessor, Validator, On
     this.onChange(this.selected());
   }
 
+  get rawText() {
+    return this.field().nativeElement.value;
+  }
+
+  focus() {
+    this.field().nativeElement.focus();
+  }
+
   blur() {
+    const raw = this.rawText;
+    if (raw !== this.text()) this.edit(raw);
     const day = this.selected();
     if (day) this.writeValue(day);
     this.onTouched();

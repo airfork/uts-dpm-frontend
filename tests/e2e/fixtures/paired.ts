@@ -50,7 +50,7 @@ export async function control(
   command: FeedControl | 'ready' | 'reset' | 'restart' | 'advance-hour' | 'mixed-mail' | 'drain'
 ) {
   const state = await socket(command);
-  expect(state).toMatchObject({ schema: 7, fixture: 7 });
+  expect(state).toMatchObject({ schema: 8, fixture: 8 });
   return state;
 }
 

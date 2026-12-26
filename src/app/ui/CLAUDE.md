@@ -14,6 +14,7 @@ Reusable standalone Angular components using signals architecture and Tailwind C
 | `stat-card/`    | Statistics card for metrics display                                 | Dashboard stats                |
 | `data-table/`   | Paginated table with sorting                                        | Data tables, pagination        |
 | `tabs/`         | Tabbed interface with keyboard navigation                           | Tab navigation                 |
+| `service-date/` | Eastern dates, calendar navigation and raw bound text               | Entry and report dates         |
 | `date-picker/`  | Date picker wrapping PrimeNG                                        | Date selection                 |
 | `autocomplete/` | Autocomplete input wrapping PrimeNG                                 | Search/select inputs           |
 | `collapsible/`  | Collapsible content panel                                           | Expandable sections            |

@@ -71,6 +71,29 @@ describe('AuthService and authenticated requests', () => {
     check.flush(user);
   }
 
+  it('keeps unfinished export selections only for the same authorized account', () => {
+    const raw = { report: 'DPMS', basis: 'SERVICE', range: 'CUSTOM', from: '10/12/20', to: '' };
+    login();
+    auth.entered('/datagen', ['ANALYST', 'MANAGER', 'ADMIN']);
+    auth.rememberTask('exports', 2, raw, false);
+    expect(auth.unsaved).toBeFalse();
+    auth.interrupt(401);
+    expect(auth.taskState('exports')).toBeUndefined();
+    for (const storage of [localStorage, sessionStorage]) {
+      expect(JSON.stringify(storage)).not.toContain(raw.from);
+    }
+    login();
+    expect(auth.destination()).toBe('/datagen');
+    expect(auth.taskState('exports')).toEqual(raw);
+    login({ ...account, role: 'SUPERVISOR' });
+    expect(auth.taskState('exports')).toBeUndefined();
+    login();
+    expect(auth.taskState('exports')).toBeUndefined();
+    auth.rememberTask('exports', 2, raw, false);
+    login({ ...account, accountId: 3 });
+    expect(auth.taskState('exports')).toBeUndefined();
+  });
+
   it('permits only the three public access POST requests without credentials', () => {
     for (const path of ['request', 'check', 'save']) {
       const url = api + '/auth/access/' + path;

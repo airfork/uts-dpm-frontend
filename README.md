@@ -199,7 +199,7 @@ This app uses Angular 21's **standalone components** (no NgModules):
 ### Firebase Hosting release hold
 
 **HOLD.** Do not open a redesign PR, merge, publish a preview or deploy manually.
-The [release checklist](docs/release/milestone-7.md) requires coordinated frontend and backend approval.
+The [release checklist](docs/release/preparation.md) requires coordinated frontend and backend approval.
 
 The previous workflows could publish a live site on pushes to `main` and a preview on
 same-repository pull requests targeting any branch. This candidate removes both publishers.

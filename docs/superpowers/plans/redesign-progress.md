@@ -579,6 +579,12 @@ See the [plan and review amendments](2026-12-25-11-rehearsal.md) and [release ma
 - Spring Boot passed 310 tests with JaCoCo. PostgreSQL 16 and 17 completed the isolated populated migration, rollback and two restores. The prior release bootstrap failed on both. Inspect the actual schema separately. A smaller PG17 test demonstrated closed admission, drain, restart and preservation of one balance effect and one uncertain mail attempt. Its controls are test-only.
 - No production data access, live mail, hosted preview, merge, migration of an existing database or deployment. The local launcher was stopped.
 
+## Release preparation · HOLD
+
+Read the [release preparation record](../../release/preparation.md) and [plan](2026-12-25-12-release-preparation.md). Frontend 59d5004 removes both publisher workflows from the proposed source and retains the production checks in CI. Backend 3664bc6 is local only. It starts production closed by default. Opening starts scheduled jobs even if upstream traffic is blocked. The earlier hosted read-smoke sequence is superseded.
+
+Read-only checks completed. Keep the operator evidence private. Rehearsed the additional historical archive, renamed sequence and missing event type key in a disposable cluster. Verified rollback, restoration, rejection of orphans, validated correction in isolation and closed startup of the packaged JAR. All 311 backend tests, 88 optimized browser checks, download validation and synthetic export measurement passed. Both M7 synthetic analyst files opened in Excel for Mac without repair prompts. No deployment, hosted preview, merge, live delivery, backup operation or production change occurred.
+
 ## Next dependency
 
-Keep the release on hold. Establish hosted pause and drain controls and verified prior artifacts. Arrange an authorized schema, recovery and capacity check, confirm operational staffing and finish real-device, email client, Excel and load checks from the manifest. Record the evidence against the exact pair before reconsidering release. Any deployment requires a separate decision.
+Verify the current Heroku deployment branch before publishing the backend. Recover the prior Firebase version and establish a verified restore, external drain procedure, staffed support path, approved window and remaining client and load evidence. Use the release record for the checklist and exact commands. Production changes require separate authorization.

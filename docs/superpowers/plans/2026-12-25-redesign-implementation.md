@@ -180,7 +180,7 @@ Split the following into separate paired changes. Finish the session and authori
 
 ## 7 · Paired rehearsal and release decision
 
-[Rehearsal plan](2026-12-25-11-rehearsal.md) · [Release decision and evidence](../../release/milestone-7.md)
+[Rehearsal plan](2026-12-25-11-rehearsal.md) · [Original rehearsal](../../release/milestone-7.md) · [Current release hold and revised startup order](../../release/preparation.md)
 
 Local tests passed. Open items below have partial evidence. They still require hosted controls, prior artifacts, operator confirmation or checks with actual devices and clients.
 

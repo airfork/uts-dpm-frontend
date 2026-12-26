@@ -436,8 +436,72 @@ All 28 focused and 80 full Chromium scenarios passed without retries. Local Post
 - A lost individual email response followed by a restart yielded one message. For all 11 recipients the sink rejected one before acceptance and lost another reply after acceptance. Only the failed recipient could be retried. After retry, the sink had 11 distinct recipients and 11 messages. The uncertain result remained unconfirmed.
 - Inspected light and dark screens at 320, 768 and 1280 px. Rendered all five email types from the sink at 320 and 1280 px with no horizontal overflow. The messages retain a light surface in Chromium with a dark preference. Physical devices, screen reader speech, real provider behavior and inbox rendering remain release checks.
 
+## 5 · Catalog and AutoGen
+
+[Execution plan](2026-12-25-09-catalog-autogen.md) · Angular `e206c86` · Spring Boot `fb92e8f` · schema and paired fixture 7.
+
+### What changed
+
+- Admins can stage, move, reorder and undo group and type changes on phones and desktops. The review calls out sign changes, retirements and lost mappings, including the last mapping. A server-verified original travels with each registration. Concurrent changes require comparison and a fresh review. Reapplying preserves unrelated work and the latest children of a conflicting group. Only changed type and group facts advance their individual revisions. History retains its recorded suggestion and labels.
+- AutoGen reviews a single Eastern day. Published block assignments use active color mappings. Unmapped colors count as exclusions. Broken or conflicting configured targets, malformed notes, duplicate shift IDs and invalid dates require correction. Exact names only suggest matches. A confirmed employee ID can follow a name change. Only an admin can replace a saved link. New and changed links take effect with the batch. A source reassignment requires review, including when the new recipient already has a link.
+- Registration and execution re-fetch the feed outside the database transaction. A remote change after that response is possible. The service then checks current authority, roster, mappings, reviewed data and service day inside the write boundary. One transaction saves links, pending DPMs, company-scoped shift claims, the day, the shared snapshot and the private receipt. Later edits cannot regenerate a submitted batch. A date change cannot resubmit a known shift. A pre-upgrade marker has no invented shift IDs or snapshot.
+- A lost response can be reconciled by the original request ID. A retry of a completed submission checks the receipt before the day or feed. Another account can see the committed batch without the owner's private request. Recipient deletion removes dependent copies, including the shared snapshot, and preserves the day and shift claims. Deleting just the submitter preserves other people's batch history. Failed registration creates no executable request. A failure during execution leaves the registered review available for recovery.
+- Independent reviews prompted baseline retention, stable comparisons despite JSON property ordering, restoration of unrelated tab edits, rechecking stale employee choices, source-ID reservations across dates and exclusion of suggestions from committed results. Regression tests include an insert silently skipping a row, a midnight change during execution and a timestamp just below PostgreSQL's rounding boundary.
+
+### Verification
+
+Java 21, PostgreSQL 16 containers, Node 22.14.0 and Chromium. Separate disposable backend copies were used for the focused suite, final full suite and paired launcher. Compared the tested source and migration directories with the worktree. All shift data and inboxes were synthetic.
+
+```sh
+# Spring Boot
+./mvnw -Dkotlin.compiler.daemon=false clean verify
+./mvnw test -Dtest=DpmServiceTest,AutogenDpmTest,AutogenServiceTest,AutogenControllerTest,MockShiftProviderTest -Dkotlin.compiler.daemon=false
+jar tf target/uts-dpm-1.3.0.jar
+git diff --cached --check
+git diff --check c682b57..HEAD
+
+# Angular
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+npm ls --all
+npm audit --omit=dev
+git diff --cached --check
+git diff --check 0030e86..HEAD
+
+# In a separate backend checkout
+MAVEN_ARGS='-Dkotlin.compiler.daemon=false' ./paired.sh start
+
+# From Angular
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line tests/e2e/catalog-autogen.spec.ts tests/e2e/continuity.spec.ts tests/e2e/navigation.spec.ts tests/e2e/dpm-creation.spec.ts
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+35 focused and 276 full backend tests passed without skips. JaCoCo passed. The packaged JAR contains the production services and excludes the paired harness. Verified migration rehearsal rollback from schema 6, repeat upgrade, unchanged records and the older populated fixtures. The PostgreSQL race tests verified a single winner, no partial writes after a failed or skipped row, no duplicate effect after a lost reply and no second claim for a shift moved to another day.
+
+954 Angular tests passed with 91.75% line coverage. Type checks, lint, formatting, production build, gallery exclusion, component guide, license, dependency tree and production audit passed. The editor stylesheet budget warning is gone. No dependency changes. The 4A development dependency follow-up remains.
+
+All 32 focused and 89 full Chromium scenarios passed without retries. The connected checks cover deliberate sign confirmation, a new group and type after a lost reply, competing edits, removing the last mapping during a review, stale source time and recipient changes, and a feed outage during execution. The 120-row case includes overnight work, a zero proposal, negative points, three distinct exclusions and an explicit choice between two accounts named Alex Kim. It reloads the committed result after restarting the server with the feed unavailable.
+
+The first full run exposed rapid native field changes arriving before Angular re-rendered. Staging now reads the latest editor, and a synchronous test exercises the original failure. A second regression test keeps a newer in-tab match when an earlier cancellation was never acknowledged. Updated the old Back-navigation test to use the new inline discard confirmation and follow both drafts through Back and Forward.
+
+Inspected local Chromium captures at 320, 768 and 1280 px in light and dark modes. The editor and daily review fit the phone width, the tablet and desktop have a scrollable batch, and the confirmation repeats the day and counts. Also checked that the account picker states when one match affects multiple shifts. Native devices, screen reader speech and live provider behavior remain release checks.
+
+### Release considerations
+
+- Use a coordinated cutover. Retire old writers, including `PUT /api/dpms/list` and `POST /api/autogen/submit`. Rehearse the populated upgrade, legacy-day review and rollback. Keep `app.w2w-company` stable for the same WhenToWork company. It defaults to `uts`. Confirm actual provider date, time and ID formatting before release. No live feed, hosted preview, production data change, mail delivery, merge or deployment in milestone 5.
+- An isolated PostgreSQL sample measured the applied command plus shared snapshot at 3,885 bytes for 20 synthetic rows and 11,051 bytes for 120. The DPM rows added 3,724 and 22,425 bytes respectively. These are compressed row samples with repetitive values. They exclude shift claims, links, other attempts, indexes, table and TOAST overhead, and bloat. Measure physical growth across all tables against the 1 GB limit before release. Do not use these samples as a capacity guarantee.
+
 ## Next dependency
 
-Prepare [5 · Catalog and AutoGen](2026-12-25-redesign-implementation.md#5--catalog-and-autogen). Start with staged catalog updates, then integrate employee identity, mapping changes, batch review, atomic daily commitment and recovery. Use synthetic provider data only. Concurrent authorization at final workbook release remains part of milestone 6.
-
-**Release boundary.** Rehearse schema 6 and coordinated cutover, including the removed direct routes and nullable live creator link. Check storage for retained receipts, per-account reset effects and per-recipient mail history against the 1 GB limit. Verify the trusted HTTPS origin and staffed support address before release. No production changes, live mail, preview, PR, deployment or merge.
+Prepare [6 · Authorized Excel reports](2026-12-25-redesign-implementation.md#6--authorized-excel-reports). Recheck scope through final download, reconcile historical labels, status, authorship and signed amounts with the new workflows, and verify literal notes and workbook types in a native reader. Exclude provider IDs and private receipt data.

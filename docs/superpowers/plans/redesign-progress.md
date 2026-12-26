@@ -592,3 +592,7 @@ Read-only checks completed. Keep the operator evidence private. Rehearsed the ad
 ## Next dependency
 
 Keep both PRs in draft. The existing CodeQL workflow was re-enabled after inactivity. Confirm CI and CodeQL on the latest PR head. Preserve the main rules and consult the [release handoff](../../release/preparation.md) for the separate Code Quality prerequisite. Require a coordinated freeze, tested drain, fresh verified recovery point, staffed support path, agreed window and remaining client and load evidence before any release decision. Production changes require separate authorization.
+
+## December 26 · hands-on review
+
+Use [the updated candidate pins, local walkthrough and remaining release gates](../../release/preparation.md). Frontend 5ba712e and backend 4ac7c81 use schema and paired fixture 9. The automated suite requires the small seed. Use a second disposable backend checkout with the optional `docs/paired-preview.sql` for exploring all roles. The app remains on release hold. Do not merge or deploy.

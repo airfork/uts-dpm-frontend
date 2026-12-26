@@ -1,6 +1,6 @@
 # UTS DPM · release preparation
 
-**HOLD · December 25, 2026.** The paired candidates passed the local checks below. No deployment, hosted preview, production migration, live email or hosting change took place. The later recovery check also used an explicitly approved existing backup in isolation. Keep operational details and raw results out of these public repositories.
+**HOLD · December 26, 2026.** The paired candidates passed the local checks below. No deployment, hosted preview, production migration, live email or hosting change took place. The later recovery check also used an explicitly approved existing backup in isolation. Keep operational details and raw results out of these public repositories.
 
 This updates the [Milestone 7 decision](milestone-7.md), specifically its startup sequence. The current hold blocks reads too. An operator must verify authenticated reads against an isolated copy. Opening the backend allows workers to act immediately. Treat that startup as the end of the pre-write recovery window.
 
@@ -8,12 +8,34 @@ This updates the [Milestone 7 decision](milestone-7.md), specifically its startu
 
 | Surface | Reference |
 | --- | --- |
-| Web and CI | `59d5004b8a4a0dbbb3752f78044142bc6d2db1fa` plus the documentation handoff. Browser tree digest `30a5ba9fbdd309af7a0539a431ff49f5b6f6d2b6ca56c7dba3c34ee0aeb9e363` unchanged from M7. |
-| API | `3664bc641dfc9d756417b73c0773fc68574b76dc` in the backend redesign worktree. Published to the redesign branch after verifying the deployment target. Packaged JAR SHA-256 `a6594b9680d8d1194456eb04ab73682db9196d64efe0b10c08c7dcc7305acdbe` identifies this local build only. |
-| Database | Schema 8, all 32 pinned SQL inputs unchanged. Separate backend instructions in `docs/rehearsal/README.md` and `docs/rehearsal/preflight.md`. |
+| Web and CI | `5ba712e2a0c5e7153b0d25b16eb407f3432a91f7` plus the documentation handoff. Browser tree digest `84b97d891f2271ea5bd841dd3b8eb5644ff33d414bbd51438f2244e04ccd97a9` after review fixes. |
+| API | `4ac7c81be0e99c3af36b9ddf889d1e986ee139c8` in the backend redesign worktree. Published to the redesign branch after verifying the deployment target. Packaged JAR SHA-256 `780afe9d9b2405b34977394e9ecc75201e8c6b4b031542c2ee5669d8fc2d8dc1` identifies this local build only. |
+| Database | Schema 9, 33 SQL inputs. Manifest SHA-256 `38a1e9ed5f40d2aa3e3dcc86f6c6da3b4627bb8a30c9ddcc71e2a54613aa4da2`. Separate backend instructions in `docs/rehearsal/README.md` and `docs/rehearsal/preflight.md`. |
 | Production baseline | Remote main commits still match the M7 references. A prior API release references a slug. The current Firebase release is identified. A hosted rollback remains untested. |
 
-### Changes and evidence
+### Review follow-up · December 26
+
+The frontend review report described a design-guide worktree at the main baseline. Its changes are separate from the Angular application. This follow-up checked the actual redesign against the updated backend. Neither draft had a review submission on GitHub at the time of inspection. Local checks do not establish independent PR approval.
+
+- The backend fixes cover manual and decision refusals, whitespace around mail addresses, password setup during balance edits, manual storage constraints and password recovery limits. A regression test also reproduced silent replacement of malformed bytes in shift notes. The corrected reader still accepts supported legacy encodings.
+- The paired backend had validated schema 9 while reporting 8 to the browser runner. The launcher and the browser now agree on 9. Run migration 014 before starting this API. Recovery and invitation resends require the new column.
+- Manual entry rejects invalid characters before creating an uncertain submission. Older rejections remain available for explicit editing without repopulating a cleared or superseded draft. Confirmation stays open when an approval is temporarily blocked. AutoGen retains manually matched people through a directory outage.
+- A signed-in admin can resume an interrupted create form from Search or return to a matching profile. Recovery exists only in the same tab. It checks the account and role, requires fresh manager options and rejects stale profile revisions. Confirmations and submissions never resume automatically.
+- Local verification passed 319 backend and 984 frontend tests. Both PostgreSQL versions passed the synthetic drill. The packaged application returned 503 with no-store on the upgraded fixture in the absence of a release switch. The optimized browser run covered 89 scenarios with retries disabled, then checked 20 mail renders and five workbook downloads. These checks used the standard fixture and synthetic transports.
+
+**Next gate is hands-on acceptance.** Use [the optional dataset](https://github.com/airfork/uts-dpm/blob/4ac7c81be0e99c3af36b9ddf889d1e986ee139c8/docs/paired.md#optional-walkthrough-data) in a different disposable checkout from the browser suite. Use the regular pinned browser server below. Sign out between roles or use separate browser profiles. The accounts share the test password `testAccount`.
+
+| Start here | What to check |
+| --- | --- |
+| `supervisor@example.invalid` | Search for both Alex Kims. Then record a +2 voluntary assessment for Ray Test with a new block and a clear note. |
+| `manager@example.invalid` | Search Ray in the assigned queue. Approve the new assessment. Confirm the other pending item remains separate. |
+| `driver@example.invalid` | Verify the new note, service time and change from +4 to +6. Check the pending item stays private. |
+| `test@account.com` | Try the full queue, roster filters, admin-only reversal, catalog and AutoGen. Review scope before confirming anything. |
+| `analyst@example.invalid` | Compare service and creation dates. Check the balance export for 150 accounts. |
+
+Record role, viewport, step, expected and observed behavior with synthetic examples. Resolve material workflow problems first. Then complete the remaining conditions below, including a staffed `app.email.support` address and verification of the router configuration for per-client limits. Do not merge either draft until the publication freeze and cutover are separately authorized.
+
+### December 25 evidence for the earlier pair
 
 - The redesign removes both Firebase publishing workflows. CI builds with stats and checks for missing icons and development gallery leakage before uploading the artifact. Stats are excluded from the upload. Current main still has the live push publisher. The remote PR publisher was disabled at inspection. Recheck queued jobs, prior runs and existing previews independently. No workflow was manually triggered.
 - Production starts closed unless the sole profile is `prod` and the process environment explicitly permits opening. A valid held application returned 503 with no-store for all four JAR probes after a populated upgrade. The earlier JAR lacked that behavior. Fresh test contexts with held configurations registered zero scheduled tasks, preserved the pending outbox through shutdown and left all tables and sequences unchanged. An open test context registered four tasks and delivered once through a fake transport. The running legacy service lacks this gate. The candidate cannot drain it.
@@ -71,6 +93,7 @@ The frontend draft passed lint, typecheck, test and build at `c70df69`. GitHub h
 From the backend root with Java 21, Docker and cached PG16 and PG17 images. For the optional export measurement use the separate disposable checkout described in the backend rehearsal notes.
 
 ```sh
+python3 -B docs/rehearsal/drill.py
 python3 -B docs/rehearsal/preflight-test.py
 python3 -B -u docs/rehearsal/observed.py
 shasum -a 256 -c docs/rehearsal/schema.sha256
@@ -90,7 +113,7 @@ node tests/check-gallery-build.cjs
 node tests/rehearsal/server.cjs --digest
 export DPM_PAIR=/absolute/path/to/disposable/backend/checkout
 "$DPM_PAIR/paired.sh" ready
-export DPM_WEB_SHA256=30a5ba9fbdd309af7a0539a431ff49f5b6f6d2b6ca56c7dba3c34ee0aeb9e363
+export DPM_WEB_SHA256=84b97d891f2271ea5bd841dd3b8eb5644ff33d414bbd51438f2244e04ccd97a9
 CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line --config tests/rehearsal/playwright.config.ts
 python3 tests/rehearsal/check-results.py
 "$DPM_PAIR/paired.sh" stop

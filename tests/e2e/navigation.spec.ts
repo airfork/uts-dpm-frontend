@@ -30,6 +30,7 @@ const forbidden = {
     '/dpms/list',
     '/users/names',
     '/autogen',
+    '/autogen/requests',
   ],
 };
 
@@ -37,6 +38,7 @@ test('protected bookmarks lead to sign-in without exposing their destination', a
   for (const route of [
     '/',
     '/dpm',
+    '/dpm?tab=edit',
     '/autogen',
     '/datagen',
     '/approvals',
@@ -75,7 +77,11 @@ for (const role of Object.keys(accounts) as (keyof typeof accounts)[]) {
       expect(response.status(), role + ' GET ' + path).toBe(403);
     }
     if (role !== 'ADMIN') {
-      const write = await page.request.put(API_URL + '/dpms/list', { headers, data: [] });
+      const catalog = API_URL + '/dpms/catalog';
+      for (const url of [catalog, catalog + '/requests']) {
+        expect((await page.request.get(url, { headers })).status()).toBe(403);
+      }
+      const write = await page.request.post(catalog + '/requests', { headers, data: {} });
       expect(write.status()).toBe(403);
     }
 
@@ -152,6 +158,7 @@ test('an administrator can use every existing destination and browser history', 
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('link', { name: 'AutoGen' }).click();
   await expect(page).toHaveURL('/autogen');
+  await expect(page.getByRole('heading', { name: 'AutoGen', exact: true })).toBeVisible();
   await nav.getByRole('link', { name: 'Exports' }).click();
   await expect(page).toHaveURL('/datagen');
   await nav.getByRole('button', { name: 'Administration' }).click();
@@ -161,7 +168,12 @@ test('an administrator can use every existing destination and browser history', 
   await nav.getByRole('link', { name: 'Point balances' }).click();
   await expect(page).toHaveURL('/users/point-balances');
   await expect(page.getByRole('heading', { name: 'Point balances', exact: true })).toBeVisible();
+  await nav.getByRole('button', { name: 'Administration' }).click();
+  await nav.getByRole('link', { name: 'DPM types' }).click();
+  await expect(page).toHaveURL('/dpm?tab=edit');
+  await expect(page.getByRole('heading', { name: 'DPM types', exact: true })).toBeVisible();
   await nav.getByRole('link', { name: 'New DPM' }).click();
+  await expect(page.locator('app-edit-dpms')).toHaveCount(0);
   await expect(page).toHaveURL('/dpm');
   await nav.getByRole('link', { name: 'Approvals' }).click();
   await expect(page).toHaveURL('/approvals');
@@ -206,7 +218,7 @@ test('a query-only Back navigation rechecks editor access for a manager', async 
   });
   await page.goBack();
   await expect(page).toHaveURL('/errors/403');
-  await expect(page.getByRole('button', { name: 'Add Group' })).toHaveCount(0);
+  await expect(page.locator('app-edit-dpms')).toHaveCount(0);
   await page.goto('/dpm?tab=edit');
   await expect(page).toHaveURL('/errors/403');
 });

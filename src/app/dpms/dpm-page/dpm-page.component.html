@@ -3,17 +3,6 @@
     <h1 class="sr-only">New DPM</h1>
     <app-new-dpm />
   </main>
-}
-@if (isAdmin()) {
-  <div [hidden]="!edit()">
-    <h1 class="text-2xl font-bold">DPM types</h1>
-    @if (groups(); as data) {
-      <app-edit-dpms [(dpmGroupsNeedRefresh)]="refresh" [dpmGroupsInput]="data" />
-    } @else if (loadFailed()) {
-      <p role="alert">Couldn’t load DPM types.</p>
-      <button type="button" class="underline" (click)="refresh.set(true)">Retry</button>
-    } @else {
-      <p role="status">Loading DPM types…</p>
-    }
-  </div>
+} @else if (isAdmin()) {
+  <app-edit-dpms />
 }

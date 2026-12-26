@@ -1,7 +1,7 @@
 @import './theme.css';
 
 /* The standalone guide, isolated gallery and migrated tasks share these controls. */
-@scope (body:has(> .uts:not(app-root, .cdk-overlay-container)), app-foundations, body:has(> app-root.uts .m3-workflow)) to (app-navbar, app-edit-dpms) {
+@scope (body:has(> .uts:not(app-root, .cdk-overlay-container)), app-foundations, body:has(> app-root.uts .m3-workflow)) to (app-navbar) {
 .uts *,
 .uts *::before,
 .uts *::after {

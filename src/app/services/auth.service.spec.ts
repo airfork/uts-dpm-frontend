@@ -93,6 +93,7 @@ describe('AuthService and authenticated requests', () => {
   it('persists only known destinations through sign-in and removes them after use', () => {
     for (const url of [
       '/dpm?tab=edit',
+      '/autogen',
       '/?record=1',
       '/?dpm=12',
       '/drivers',
@@ -187,9 +188,9 @@ describe('AuthService and authenticated requests', () => {
     }
   });
 
-  for (const task of ['entry', 'review'] as const) {
+  for (const task of ['entry', 'review', 'catalog', 'autogen'] as const) {
     it('warns about a signed-in dirty ' + task + ' before following an email link', () => {
-      login();
+      login({ ...account, role: 'ADMIN' });
       auth.rememberTask(task, account.accountId, { id: 1 }, true);
       const warn = listeners.calls.allArgs().find(([name]) => name === 'beforeunload')?.[1];
       const dirty = new Event('beforeunload', { cancelable: true });
@@ -285,6 +286,38 @@ describe('AuthService and authenticated requests', () => {
       expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('original');
     });
   }
+
+  for (const task of ['catalog', 'autogen'] as const) {
+    it('recovers ' + task + ' edits only for the same authorized account', () => {
+      const admin = { ...account, role: 'ADMIN' };
+      login(admin);
+      auth.rememberTask(task, 2, 'private edit', true);
+      auth.interrupt(401);
+      expect(auth.taskState(task)).toBeUndefined();
+      expect(JSON.stringify([sessionStorage, localStorage])).not.toContain('private edit');
+      login(admin);
+      expect(auth.taskState(task)).toBe('private edit');
+      auth.interrupt(401);
+      login({ ...admin, accountId: 3 });
+      expect(auth.taskState(task)).toBeUndefined();
+      expect(auth.unsaved).toBeFalse();
+    });
+  }
+
+  it('drops catalog drafts and admin-only employee corrections on demotion', () => {
+    login({ ...account, role: 'ADMIN' });
+    auth.rememberTask('catalog', 2, 'catalog edit', true);
+    auth.rememberTask('autogen', 2, 'admin correction', true);
+    auth.interrupt(401);
+    login({ ...account, role: 'SUPERVISOR' });
+    expect(auth.taskState('catalog')).toBeUndefined();
+    expect(auth.taskState('autogen')).toBeUndefined();
+    expect(auth.unsaved).toBeFalse();
+    auth.rememberTask('catalog', 2, 'blocked', true);
+    expect(auth.taskState('catalog')).toBeUndefined();
+    auth.rememberTask('autogen', 2, 'match', true);
+    expect(auth.taskState('autogen')).toBe('match');
+  });
 
   it('resumes the last job reference for its owner and clears it for another admin', () => {
     const admin = { ...account, role: 'ADMIN' };

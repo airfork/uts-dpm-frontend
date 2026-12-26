@@ -14,12 +14,18 @@ test('Back closes a pending editor confirmation without losing entry work', asyn
   await page.getByRole('button', { name: 'Administration' }).click();
   await page.getByRole('link', { name: 'DPM types' }).click();
   await expect(page).toHaveURL('/dpm?tab=edit');
-  await page.getByRole('button', { name: 'Add Group' }).click();
-  await page.locator('app-button:has(.pi-refresh) button').first().click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Add group' }).click();
+  await page.getByLabel('Group name').fill('Evening service');
+  await page.getByRole('button', { name: 'Stage changes' }).click();
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  const confirmation = page.getByRole('heading', { name: 'Discard staged changes?' });
+  await expect(confirmation).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(confirmation).toHaveCount(0);
   await expect(page.locator('#notes')).toHaveValue('keep this');
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'Edit group Evening service' })).toBeVisible();
+  await expect(confirmation).toHaveCount(0);
 });
 
 test('no default type, free text is insufficient and overnight fields keep leading zeros', async ({

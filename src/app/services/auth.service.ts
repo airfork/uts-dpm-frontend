@@ -15,6 +15,8 @@ const BASE_URL = environment.baseUrl + '/auth';
 
 type Task =
   | 'entry'
+  | 'catalog'
+  | 'autogen'
   | 'review'
   | 'directory'
   | 'staffHistory'
@@ -228,7 +230,9 @@ export class AuthService {
           if (!access.entry.includes(session.role)) this.savedDraft = undefined;
           for (const [task, saved] of this.tasks) {
             const scopeChanged =
-              (task === 'directory' || task === 'staffHistory') && saved.role !== session.role;
+              ((task === 'directory' || task === 'staffHistory') && saved.role !== session.role) ||
+              // An AutoGen draft may include changes to previously confirmed links.
+              (task === 'autogen' && saved.role === 'ADMIN' && session.role !== 'ADMIN');
             if (scopeChanged || !access[task].includes(session.role)) this.tasks.delete(task);
           }
           if (

@@ -18,11 +18,10 @@ TypeScript interfaces and DTOs for API contracts and data types.
 | `manual.ts`              | ID-based entry and submission receipts        | Creating DPMs            |
 | `review.ts`              | Queue, review snapshots and decision receipts | Reviewing DPMs           |
 | `history.ts`             | Balance and recent DPMs                       | Personal history         |
-| `put-dpm-groups.ts`      | DPM groups update request                     | Updating DPM types       |
+| `catalog.ts`             | Ordered catalog, drafts and receipts          | Updating DPM types       |
 | `approval-dpm-dto.ts`    | DPM approval data DTO                         | Approval workflow        |
 | `approval-dpm-page.ts`   | Paginated approval list response              | Approval pagination      |
-| `autogen-dpm.ts`         | Auto-generated DPM DTO                        | Bulk DPM creation        |
-| `autogen-wrapper.ts`     | Auto-generation request wrapper               | Batch operations         |
+| `autogen.ts`             | Reviewed batch, choices and receipts          | Bulk DPM creation        |
 | `get-dpm-colors.ts`      | DPM color configuration                       | Color customization      |
 | `token-payload.ts`       | JWT token payload interface                   | Token parsing            |
 | `change-password-dto.ts` | Password change request DTO                   | Password updates         |

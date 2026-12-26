@@ -1,691 +1,526 @@
 import {
   afterNextRender,
   Component,
-  effect,
+  computed,
+  DestroyRef,
+  ElementRef,
   inject,
   Injector,
-  input,
-  model,
-  OnInit,
-  Renderer2,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { forkJoin } from 'rxjs';
 import {
-  CdkDrag,
-  CdkDragDrop,
-  CdkDropList,
-  CdkDropListGroup,
-  moveItemInArray,
-} from '@angular/cdk/drag-drop';
-import { DPMGroup, DPMType } from '../../models/dpm-type';
-import { v4 as uuidv4 } from 'uuid';
-import { NgClass } from '@angular/common';
-import { AutoResizeDirective } from '../../shared/directives/auto-resize.directive';
-import { TooltipDirective } from '../../shared/directives/tooltip.directive';
-import {
-  AbstractControl,
-  FormArray,
-  FormBuilder,
-  FormGroup,
-  FormsModule,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
-import { NotificationService } from '../../services/notification.service';
-import { PutDpmGroup, PutDpmType } from '../../models/put-dpm-groups';
+  Catalog,
+  CatalogCommand,
+  CatalogGroup as Group,
+  CatalogInput,
+  Color,
+} from '../../models/catalog';
+import { AuthService } from '../../services/auth.service';
 import { DpmService } from '../../services/dpm.service';
-import { finalize } from 'rxjs';
-import { GetDpmColors } from '../../models/get-dpm-colors';
-import { ConfirmBoxComponent } from '../../ui/confirm-box/confirm-box.component';
-import { CardComponent } from '../../ui/card/card.component';
-import { ButtonComponent } from '../../ui/button/button.component';
-import { ColorByIdPipe } from '../../shared/pipes/color-by-id.pipe';
-import { ColorDropdownComponent } from './color-dropdown/color-dropdown.component';
-import { ANIMATION_DURATIONS } from '../../shared/constants/animations';
+import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
+import {
+  localIds,
+  merge,
+  payload,
+  pointsError,
+  sameContent,
+  summarize,
+  validAmount,
+  validate,
+} from './catalog';
 
-interface DpmListDropData {
-  groupControl: AbstractControl; // This is the FormGroup for the DPM group
-  controls: AbstractControl[]; // This is the array of FormControls/FormGroups for the DPMs themselves
+interface Editor {
+  source: number;
+  type?: number;
+  destination: number;
+  position: number;
+  name: string;
+  points: string;
+  colorId?: number;
 }
-
-interface DpmTypeFormValue {
-  id: string; // From uuidv4() or existing dpm.id
-  name: string | null; // Can be null for new items or if not required initially
-  points: number | null; // Can be null or have a default, subject to validators
-  color: {
-    colorId: number;
-    hexCode: string;
-  } | null;
+interface Ticket {
+  requestId: string;
+  input: CatalogInput;
+  status: 'REGISTERED' | 'UNKNOWN';
+  registration?: boolean;
+  missing?: boolean;
 }
-
-interface DpmGroupFormValue {
-  id: string; // From uuidv4() or existing group.id
-  name: string | null; // Corresponds to groupName, can be null for new groups
-  dpms: DpmTypeFormValue[];
+interface Draft {
+  // A separately opened registration may belong to another tab.
+  requestId?: string;
+  base: Catalog;
+  groups: Group[];
+  undo: Group[][];
+  editor?: Editor;
 }
-
-const DPM_POINTS_VALIDATORS = [Validators.required, Validators.min(-100), Validators.max(100)];
-const DPM_NAME_VALIDATORS = [Validators.required, Validators.maxLength(255)];
-const DPM_GROUP_NAME_VALIDATORS = [Validators.required, Validators.maxLength(500)];
+interface Task {
+  draft?: Draft;
+  pending?: Ticket;
+}
+type Action = 'register' | 'retry' | 'execute' | 'check' | 'cancel';
 
 @Component({
   selector: 'app-edit-dpms',
   templateUrl: './edit-dpms.component.html',
   styleUrl: './edit-dpms.component.css',
-  imports: [
-    FormsModule,
-    CdkDropList,
-    CdkDrag,
-    CdkDropListGroup,
-    NgClass,
-    ReactiveFormsModule,
-    ConfirmBoxComponent,
-    CardComponent,
-    ButtonComponent,
-    AutoResizeDirective,
-    TooltipDirective,
-    ColorByIdPipe,
-    ColorDropdownComponent,
-  ],
+  imports: [SignedPointsPipe],
+  host: {
+    '(keydown)': 'guardRepeat($event)',
+    '(document:visibilitychange)': 'resume()',
+    '(window:pageshow)': '$event.persisted && resume()',
+  },
 })
-export class EditDpmsComponent implements OnInit {
-  private notificationService = inject(NotificationService);
-  private dpmService = inject(DpmService);
-  private renderer = inject(Renderer2);
-  private injector = inject(Injector);
-
-  dpmGroupsNeedRefresh = model.required<boolean>();
-  dpmGroupsInput = input.required<DPMGroup[]>();
-  isSaving = signal(false);
-  dpmColors = signal<GetDpmColors[]>([]);
-
-  confirmModalOpen = signal(false);
-  confirmModalMessage = signal('');
-  confirmModalCallback = signal<() => void>(() => {});
-
-  private initialFormValue: string = '';
-
-  dpmEditForm!: FormGroup; // Main form group
-
-  private fb = inject(FormBuilder);
-
-  constructor() {
-    effect(() => {
-      this.initializeForm(this.dpmGroupsInput());
-    });
-  }
-
-  ngOnInit() {
-    this.dpmService.getDpmColors().subscribe((colors) => {
-      this.dpmColors.set(colors);
-    });
-
-    // Initialize form structure, possibly with empty array if input not ready
-    this.dpmEditForm = this.fb.group({
-      groups: this.fb.array([]),
-    });
-  }
-
-  dismissConfirmation() {
-    this.confirmModalOpen.set(false);
-    this.confirmModalCallback.set(() => {});
-  }
-
-  confirmReset() {
-    this.confirmModalOpen.set(true);
-    this.confirmModalMessage.set(
-      'This will reset the form to its initial state and any changes will be lost.'
-    );
-    this.confirmModalCallback.set(() => this.reset());
-  }
-
-  reset() {
-    this.initializeForm(this.dpmGroupsInput());
-  }
-
-  initializeForm(groupsData: DPMGroup[]) {
-    const groupsFormArray = this.fb.array(
-      groupsData.map((group) => this.createDpmGroupFormGroup(group))
-    );
-
-    this.dpmEditForm.setControl('groups', groupsFormArray);
-    this.dpmEditForm.markAsPristine();
-
-    // Store initial value for comparison
-    this.initialFormValue = JSON.stringify(this.dpmEditForm.value);
-  }
-
-  createDpmGroupFormGroup(group: DPMGroup): FormGroup {
-    return this.fb.group({
-      id: [group.id || uuidv4()], // Assuming DPMGroup might have an id
-      name: [group.groupName, DPM_GROUP_NAME_VALIDATORS],
-      dpms: this.fb.array(group.dpms.map((dpm) => this.createDpmItemFormGroup(dpm))),
-    });
-  }
-
-  createDpmItemFormGroup(dpm: DPMType): FormGroup {
-    return this.fb.group({
-      id: [dpm.id || uuidv4()], // Assuming DPMType might have an id
-      name: [dpm.name, DPM_NAME_VALIDATORS],
-      points: [dpm.points, DPM_POINTS_VALIDATORS],
-      color: [dpm.dpmColor],
-    });
-  }
-
-  get groupsFormArray(): FormArray {
-    return this.dpmEditForm.get('groups') as FormArray;
-  }
-
-  getDpmsFormArray(groupControl: AbstractControl): FormArray {
-    return groupControl.get('dpms') as FormArray;
-  }
-
-  // --- Methods to modify form ---
-  addGroup() {
-    const newGroup = this.fb.group({
-      id: [uuidv4()],
-      name: [null, DPM_GROUP_NAME_VALIDATORS],
-      dpms: this.fb.array([]),
-    });
-    this.groupsFormArray.insert(0, newGroup);
-  }
-
-  addDpmToGroup(groupControl: AbstractControl) {
-    const dpmsArray = this.getDpmsFormArray(groupControl);
-    const newId = uuidv4();
-    const newDpm = this.fb.group({
-      id: [newId],
-      name: [null, DPM_NAME_VALIDATORS],
-      points: [1, DPM_POINTS_VALIDATORS],
-      color: [null],
-    });
-    dpmsArray.push(newDpm);
-
-    // Scroll to new item and highlight after render
-    this.scrollToAndHighlight(`dpmName-${newId}`);
-  }
-
-  private scrollToAndHighlight(elementId: string) {
-    afterNextRender(
-      () => {
-        const element = document.getElementById(elementId);
-        if (element) {
-          this.smoothScrollToElement(element, ANIMATION_DURATIONS.SMOOTH_SCROLL, () => {
-            const row = element.closest('.dpm-type-box');
-            if (row) {
-              this.renderer.addClass(row, 'dpm-highlight-pulse');
-              setTimeout(
-                () => this.renderer.removeClass(row, 'dpm-highlight-pulse'),
-                ANIMATION_DURATIONS.HIGHLIGHT_PULSE
-              );
-            }
-            element.focus();
-          });
-        }
-      },
-      { injector: this.injector }
-    );
-  }
-
-  private smoothScrollToElement(element: HTMLElement, duration: number, onComplete?: () => void) {
-    const rect = element.getBoundingClientRect();
-    const absoluteTop = rect.top + window.scrollY;
-    const targetPosition = absoluteTop - window.innerHeight / 2 + rect.height / 2;
-    const startPosition = window.scrollY;
-    const distance = targetPosition - startPosition;
-    let startTime: number | null = null;
-
-    // Easing function for smooth, natural motion
-    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-
-    const animation = (currentTime: number) => {
-      if (startTime === null) startTime = currentTime;
-      const timeElapsed = currentTime - startTime;
-      const progress = Math.min(timeElapsed / duration, 1);
-
-      window.scrollTo(0, startPosition + distance * easeOutCubic(progress));
-
-      if (progress < 1) {
-        requestAnimationFrame(animation);
-      } else if (onComplete) {
-        onComplete();
-      }
-    };
-
-    requestAnimationFrame(animation);
-  }
-
-  confirmRemoveGroup(groupIndex: number) {
-    this.confirmModalOpen.set(true);
-    this.confirmModalMessage.set('This will remove the group (changes still need to be saved).');
-    this.confirmModalCallback.set(() => this.removeGroup(groupIndex));
-  }
-
-  removeGroup(groupIndex: number) {
-    this.groupsFormArray.removeAt(groupIndex);
-    this.dpmEditForm.markAsDirty();
-  }
-
-  confirmRemoveDpmFromGroup(groupControl: AbstractControl, dpmIndex: number) {
-    this.confirmModalOpen.set(true);
-    this.confirmModalMessage.set(
-      'This will remove the DPM from the group (changes still need to be saved).'
-    );
-    this.confirmModalCallback.set(() => this.removeDpmFromGroup(groupControl, dpmIndex));
-  }
-
-  removeDpmFromGroup(groupControl: AbstractControl, dpmIndex: number) {
-    const dpmsArray = this.getDpmsFormArray(groupControl);
-    dpmsArray.removeAt(dpmIndex);
-    this.dpmEditForm.markAsDirty();
-  }
-
-  // --- Drag and Drop ---
-  private scrollInterval: ReturnType<typeof setInterval> | null = null;
-
-  onDragStarted() {
-    this.renderer.addClass(document.documentElement, 'cdk-drag-active');
-    this.renderer.addClass(document.body, 'cdk-drag-active');
-  }
-
-  onDragEnded() {
-    this.renderer.removeClass(document.documentElement, 'cdk-drag-active');
-    this.renderer.removeClass(document.body, 'cdk-drag-active');
-    // Clear any scroll interval
-    if (this.scrollInterval) {
-      clearInterval(this.scrollInterval);
-      this.scrollInterval = null;
-    }
-  }
-
-  onDragMoved(event: { pointerPosition: { x: number; y: number } }) {
-    const scrollMargin = 100; // Distance from edge to start scrolling
-    const scrollSpeed = 15; // Pixels per frame
-    const viewportHeight = window.innerHeight;
-    const y = event.pointerPosition.y;
-
-    // Clear existing interval
-    if (this.scrollInterval) {
-      clearInterval(this.scrollInterval);
-      this.scrollInterval = null;
-    }
-
-    // Scroll up if near top
-    if (y < scrollMargin) {
-      this.scrollInterval = setInterval(() => {
-        window.scrollBy(0, -scrollSpeed);
-      }, 16);
-    }
-    // Scroll down if near bottom
-    else if (y > viewportHeight - scrollMargin) {
-      this.scrollInterval = setInterval(() => {
-        window.scrollBy(0, scrollSpeed);
-      }, 16);
-    }
-  }
-
-  dropGroups(event: CdkDragDrop<AbstractControl[]>) {
-    if (event.previousIndex == event.currentIndex) return;
-
-    moveItemInArray(this.groupsFormArray.controls, event.previousIndex, event.currentIndex);
-    this.groupsFormArray.updateValueAndValidity();
-    this.groupsFormArray.markAsDirty();
-
-    // Scroll to the dropped group after render
-    const movedControl = this.groupsFormArray.at(event.currentIndex);
-    const groupId = movedControl?.value?.id;
-    if (groupId) {
-      afterNextRender(
-        () => {
-          const element = document.getElementById(`dpmGroupName-${groupId}`);
-          if (element) {
-            const card = element.closest('.group-card');
-            if (card) {
-              card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-          }
-        },
-        { injector: this.injector }
-      );
-    }
-  }
-
-  dropDpms(event: CdkDragDrop<DpmListDropData>, targetGroupControl: AbstractControl) {
-    if (event.previousIndex == event.currentIndex) return;
-    const targetDpmsArray = this.getDpmsFormArray(targetGroupControl);
-    targetDpmsArray.markAsDirty();
-
-    if (event.previousContainer === event.container) {
-      moveItemInArray(targetDpmsArray.controls, event.previousIndex, event.currentIndex);
-      targetDpmsArray.updateValueAndValidity();
-    } else {
-      // Type assertion for clarity and safety, assuming DpmListDropData is correct for your cdkDropListData
-      const sourceContainerData = event.previousContainer.data as DpmListDropData;
-      if (!sourceContainerData || !sourceContainerData.groupControl) {
-        console.error(
-          'Source container data or groupControl is missing!',
-          event.previousContainer.data
-        );
-        return;
-      }
-
-      const sourceGroupControl = sourceContainerData.groupControl;
-      const sourceDpmsArray = this.getDpmsFormArray(sourceGroupControl);
-
-      const itemToMove = sourceDpmsArray.at(event.previousIndex);
-
-      if (itemToMove) {
-        sourceDpmsArray.removeAt(event.previousIndex);
-        targetDpmsArray.insert(event.currentIndex, itemToMove);
-
-        // Crucial: Update validity and trigger change detection for both FormArrays
-        sourceDpmsArray.updateValueAndValidity();
-        targetDpmsArray.updateValueAndValidity();
-      } else {
-        console.error('Could not find DPM to move in source array at index:', event.previousIndex);
-      }
-    }
-
-    this.dpmEditForm.updateValueAndValidity();
-  }
-
-  // -- Form control helpers --
-  dpmsInGroupHaveErrors(groupControl: AbstractControl): boolean {
-    const dpmsArray = this.getDpmsFormArray(groupControl);
-    if (!dpmsArray || dpmsArray.length === 0) {
-      return false; // No DPMs, so no DPM errors in this group
-    }
-
-    return dpmsArray.controls.some((dpmControl) => dpmControl.invalid);
-  }
-
-  groupNameHasErrors(groupControl: AbstractControl): boolean {
-    return this.controlHasVisibleErrors(groupControl.get('name'));
-  }
-
-  groupHasErrors(groupControl: AbstractControl): boolean {
-    const dpmsArray = this.getDpmsFormArray(groupControl);
+export class EditDpmsComponent {
+  private readonly api = inject(DpmService);
+  private readonly auth = inject(AuthService);
+  private readonly owner = this.auth.userData.accountId;
+  private readonly destroy = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly saved = this.auth.taskState<Task>('catalog');
+  private scope = 0;
+  private accountLost = signal(false);
+  protected readonly authorized = computed(
+    () =>
+      !this.accountLost() &&
+      this.auth.userData.accountId === this.owner &&
+      this.auth.userData.role === 'ADMIN' &&
+      !this.auth.userData.changeRequired
+  );
+  protected readonly draft = signal<Draft | undefined>(this.saved?.draft);
+  protected readonly pending = signal<Ticket | undefined>(this.saved?.pending);
+  protected readonly current = signal<Catalog | undefined>(undefined);
+  protected readonly failed = signal(false);
+  protected readonly busy = signal('');
+  protected readonly notice = signal(this.saved?.draft ? 'Restored your DPM type edits.' : '');
+  protected readonly error = signal('');
+  protected readonly field = signal('');
+  protected readonly reviewing = signal(false);
+  protected readonly discarding = signal(false);
+  protected readonly signConfirmed = signal(false);
+  protected readonly accepted = signal(false);
+  protected readonly outdatedReview = computed(() => {
+    const ticket = this.pending(),
+      current = this.current();
     return (
-      this.groupNameHasErrors(groupControl) ||
-      !dpmsArray ||
-      dpmsArray.length == 0 ||
-      this.dpmsInGroupHaveErrors(groupControl) ||
-      this.groupNameIsDuplicated(groupControl)
+      ticket?.status === 'REGISTERED' && !!current && ticket.input.revision !== current.revision
+    );
+  });
+  protected readonly latest = computed(() => {
+    const d = this.draft(),
+      latest = this.current();
+    if (!d || !latest || d.base.revision === latest.revision) return;
+    return { latest, saved: summarize(d.base, latest.groups), ...merge(d.base, d.groups, latest) };
+  });
+  protected readonly overview = computed(() => {
+    const d = this.draft(),
+      input = this.pending()?.input;
+    if (input) return summarize(input.base, localIds(input.groups));
+    return d ? summarize(d.base, d.groups) : undefined;
+  });
+  protected readonly ready = computed(() => {
+    const d = this.draft();
+    return (
+      d && this.overview() && (this.overview()!.changes.length > 0 || d.base.orphans.length > 0)
+    );
+  });
+  constructor() {
+    this.load();
+  }
+
+  protected guardRepeat(event: KeyboardEvent) {
+    if (
+      event.repeat &&
+      (event.key === 'Enter' || event.key === ' ') &&
+      event.target instanceof HTMLButtonElement
+    )
+      event.preventDefault();
+  }
+  protected resume() {
+    this.resetReview();
+    if (!document.hidden && !this.busy() && this.authorized()) this.load();
+  }
+  private resetReview() {
+    this.scope++;
+    this.reviewing.set(false);
+    this.discarding.set(false);
+    this.signConfirmed.set(false);
+    this.accepted.set(false);
+  }
+  private focus(selector = 'h2') {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
+  }
+  private remember() {
+    const draft = this.draft(),
+      pending = this.pending();
+    const dirty = !!(draft?.editor || draft?.undo.length);
+    this.auth.rememberTask(
+      'catalog',
+      this.owner,
+      { draft: dirty ? draft : undefined, pending },
+      dirty && (!pending || pending.requestId !== draft?.requestId)
     );
   }
-
-  getGroupErrorMessages(groupControl: AbstractControl): string[] {
-    const nameControl = groupControl.get('name');
-    const dpmsArray = this.getDpmsFormArray(groupControl);
-
-    const errors: string[] = [];
-
-    // Only show name errors if touched/dirty
-    if (nameControl && (nameControl.touched || nameControl.dirty)) {
-      if (nameControl.errors?.['required']) {
-        errors.push('Group name is required.');
-      }
-      if (nameControl.errors?.['maxlength']) {
-        errors.push('Group name cannot be longer than 500 characters.');
-      }
-      if (nameControl.value && this.groupNameIsDuplicated(groupControl)) {
-        errors.push('Group name must be unique.');
-      }
-    }
-
-    if (!dpmsArray || dpmsArray.length === 0) {
-      errors.push('Group must have at least one DPM.');
-    }
-
-    return errors;
+  private lost(status: number) {
+    if (![401, 403, 303].includes(status)) return false;
+    this.accountLost.set(true);
+    return true;
   }
-
-  getGroupErrorCount(groupControl: AbstractControl): number {
-    let count = 0;
-
-    // Count group-level errors
-    if (this.groupNameHasErrors(groupControl)) count++;
-    if (this.groupNameIsDuplicated(groupControl)) count++;
-
-    const dpmsArray = this.getDpmsFormArray(groupControl);
-    if (!dpmsArray || dpmsArray.length === 0) count++;
-
-    // Count DPM-level errors
-    dpmsArray.controls.forEach((dpmControl) => {
-      if (this.dpmHasErrors(dpmControl, 'name')) count++;
-      if (this.dpmHasErrors(dpmControl, 'points')) count++;
-      if (this.dpmNameIsDuplicated(groupControl, dpmControl)) count++;
-    });
-
-    return count;
-  }
-
-  getDpmFormControl(dpmControl: AbstractControl, controlName: string): AbstractControl | null {
-    return dpmControl.get(controlName);
-  }
-
-  dpmHasErrors(dpmControl: AbstractControl, controlName: string): boolean {
-    const control = this.getDpmFormControl(dpmControl, controlName);
-    return this.controlHasVisibleErrors(control);
-  }
-
-  dpmNameIsDuplicated(groupControl: AbstractControl, dpmControl: AbstractControl): boolean {
-    const nameControl = dpmControl.get('name');
-    if (!nameControl) return false;
-
-    const dpmName = nameControl.value as string;
-    const dpmsArray = this.getDpmsFormArray(groupControl);
-    return dpmsArray.controls.some((dpm) => {
-      const dpmFormGroup = dpm as FormGroup;
-      const dpmValue = dpmFormGroup.value as DpmTypeFormValue;
-      return this.normalizeStringEquals(dpmValue.name, dpmName) && dpmFormGroup !== dpmControl;
-    });
-  }
-
-  getDpmErrorMessages(groupControl: AbstractControl, dpmControl: AbstractControl): string[] {
-    const nameControl = this.getDpmFormControl(dpmControl, 'name');
-    const pointsControl = this.getDpmFormControl(dpmControl, 'points');
-
-    const errors: string[] = [];
-
-    // Only show errors for touched/dirty controls
-    if (nameControl && (nameControl.touched || nameControl.dirty)) {
-      if (nameControl.errors?.['required']) {
-        errors.push('DPM name is required.');
-      }
-      if (nameControl.errors?.['maxlength']) {
-        errors.push('DPM name cannot be longer than 255 characters.');
-      }
-    }
-
-    if (pointsControl && (pointsControl.touched || pointsControl.dirty)) {
-      if (pointsControl.errors?.['required']) {
-        errors.push('DPM points are required.');
-      }
-      if (pointsControl.errors?.['min'] || pointsControl.errors?.['max']) {
-        errors.push('DPM points must be between -100 and 100 (inclusive).');
-      }
-    }
-
-    // Duplicate check only if name is touched/dirty and has a value
-    if (nameControl && (nameControl.touched || nameControl.dirty) && nameControl.value) {
-      if (this.dpmNameIsDuplicated(groupControl, dpmControl)) {
-        errors.push('DPM name must be unique.');
-      }
-    }
-
-    return errors;
-  }
-
-  formHasNonFormGroupErrors(): boolean {
-    const groupsArray = this.groupsFormArray;
-
-    for (const group of groupsArray.controls) {
-      if (this.groupNameIsDuplicated(group)) return true;
-
-      for (const dpm of this.getDpmsFormArray(group).controls) {
-        if (this.dpmNameIsDuplicated(group, dpm)) return true;
-      }
-    }
-
-    return false;
-  }
-
-  // -- Color dropdown helpers --
-  getUsedColorIds(excludeDpmId: string): number[] {
-    const usedIds: number[] = [];
-
-    this.groupsFormArray.controls.forEach((groupControl) => {
-      const dpmsArray = this.getDpmsFormArray(groupControl);
-      dpmsArray.controls.forEach((dpmControl) => {
-        const dpmValue = dpmControl.value;
-        if (dpmValue.id !== excludeDpmId && dpmValue.color?.colorId) {
-          usedIds.push(dpmValue.color.colorId);
-        }
+  protected load() {
+    if (this.busy() || !this.authorized()) return;
+    this.resetReview();
+    this.failed.set(false);
+    this.busy.set('Checking DPM types…');
+    forkJoin({ catalog: this.api.catalog(), requests: this.api.catalogRequests() })
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({
+        next: ({ catalog, requests }) => {
+          if (!this.authorized()) return;
+          this.busy.set('');
+          if (
+            !Array.isArray(catalog?.groups) ||
+            !Array.isArray(catalog.colors) ||
+            !Array.isArray(catalog.orphans) ||
+            !Array.isArray(requests)
+          ) {
+            this.failed.set(true);
+            return;
+          }
+          this.current.set(catalog);
+          const prior = this.pending();
+          const found = requests.find((r) => r.requestId === prior?.requestId);
+          if (prior && (!found || !sameContent(found.input, prior.input)))
+            return this.send(prior, 'check');
+          const receipt = found ?? requests.find((r) => r.status === 'REGISTERED') ?? requests[0];
+          if (receipt) {
+            this.receive(receipt, catalog);
+          } else if (!this.draft()?.editor && !this.draft()?.undo.length) this.replace(catalog);
+          this.remember();
+        },
+        error: (e) => {
+          this.busy.set('');
+          if (!this.lost(e.status)) this.failed.set(true);
+        },
       });
-    });
-
-    return usedIds;
   }
 
-  onColorSelected(dpmControl: AbstractControl, color: GetDpmColors | null) {
-    const colorValue = color ? { colorId: color.colorId, hexCode: color.hexCode } : null;
-    (dpmControl as FormGroup).get('color')?.setValue(colorValue);
-    dpmControl.markAsDirty();
-    this.dpmEditForm.markAsDirty();
+  private replace(base: Catalog, groups = base.groups) {
+    this.draft.set({ base, groups, undo: groups === base.groups ? [] : [base.groups] });
+    this.remember();
   }
-
-  // Save updates
-  save() {
-    // Check for validation errors first
-    if (!this.dpmEditForm.valid || this.formHasNonFormGroupErrors()) {
-      const errorCount = this.getTotalErrorCount();
-      this.notificationService.showError(
-        `${errorCount} ${errorCount === 1 ? 'error' : 'errors'} found. Please fix before saving.`,
-        'Validation Error'
-      );
-      this.scrollToFirstError();
+  private reset() {
+    this.resetReview();
+    this.field.set('');
+    this.error.set('');
+    this.notice.set('');
+  }
+  protected discard() {
+    if (!this.discarding()) {
+      this.discarding.set(true);
+      this.focus('#discard-title');
       return;
     }
-
-    this.isSaving.set(true);
-
-    const requestData: PutDpmGroup[] = [];
-    const groupsFormArray = this.groupsFormArray;
-
-    groupsFormArray.controls.forEach((groupControl) => {
-      const groupFormGroup = groupControl as FormGroup;
-      const groupValue = groupFormGroup.value as DpmGroupFormValue;
-      const groupDpms: PutDpmType[] = [];
-
-      requestData.push({
-        groupName: groupValue.name!.trim(),
-        dpms: groupDpms,
-      });
-      const dpmsArray = this.getDpmsFormArray(groupFormGroup);
-
-      dpmsArray.controls.forEach((dpmControl: AbstractControl) => {
-        // Each control in dpmsArray is a FormGroup representing a DPM item.
-        const dpmFormGroup = dpmControl as FormGroup;
-
-        // Access the typed value of the current DPM item.
-        // The structure of dpmFormGroup.value is expected to match DpmItemFormValue.
-        const dpmValue = dpmFormGroup.value as DpmTypeFormValue;
-
-        groupDpms.push({
-          dpmType: dpmValue.name!.trim(),
-          points: dpmValue.points!,
-          colorId: dpmValue.color?.colorId,
-        });
-      });
-    });
-
-    this.dpmService
-      .updateDpmGroups(requestData)
-      .pipe(
-        finalize(() => {
-          this.isSaving.set(false);
-        })
+    this.reset();
+    this.replace(this.current()!);
+    this.notice.set('Changes discarded.');
+    this.focus('h1');
+  }
+  protected undo() {
+    const d = this.draft()!;
+    if (!d.undo.length) return;
+    this.reset();
+    this.draft.set({ ...d, groups: d.undo[d.undo.length - 1], undo: d.undo.slice(0, -1) });
+    this.remember();
+    this.notice.set('Last change undone.');
+    this.focus('h1');
+  }
+  protected open(source: number, index?: number) {
+    this.reset();
+    const d = this.draft()!,
+      group = d.groups[source],
+      type = index !== undefined ? group.types[index] : undefined;
+    const isGroup = index === undefined;
+    const item = isGroup ? group : type;
+    const editor = {
+      source,
+      type: index,
+      destination: source,
+      position: (index ?? source) + 1,
+      name: item?.name ?? '',
+      points: type?.points.toString() ?? '',
+      colorId: type?.colorId,
+    };
+    this.draft.set({ ...d, editor });
+    this.remember();
+    this.focus('#name');
+  }
+  // Native inputs may emit several events before Angular renders again.
+  // Merge with the current draft rather than a template's previous editor.
+  protected update(change: Partial<Editor>) {
+    const draft = this.draft();
+    if (!draft?.editor) return;
+    this.error.set('');
+    this.field.set('');
+    this.draft.set({ ...draft, editor: { ...draft.editor, ...change } });
+    this.remember();
+  }
+  protected destination(destination: number) {
+    const ed = this.draft()?.editor;
+    if (!ed) return;
+    this.update({ destination, position: this.positions({ ...ed, destination }).length });
+  }
+  protected positions(ed: Editor) {
+    const groups = this.draft()!.groups;
+    const existing =
+      ed.type === undefined
+        ? !!groups[ed.source]
+        : ed.source === ed.destination && !!groups[ed.source].types[ed.type];
+    const length =
+      (ed.type === undefined ? groups.length : groups[ed.destination].types.length) +
+      (existing ? 0 : 1);
+    return Array.from({ length }, (_, i) => i + 1);
+  }
+  protected color(id?: number) {
+    return this.draft()?.base.colors.find((c) => c.id === id);
+  }
+  protected occupied(ed: Editor, color: Color) {
+    return this.draft()!.groups.some((g, i) =>
+      g.types.some(
+        (t, j) => (ed.source !== i || ed.type !== j) && this.color(t.colorId)?.code === color.code
       )
-      .subscribe({
-        next: () => {
-          this.notificationService.showSuccess('DPMs updated successfully', 'Success');
-          this.dpmGroupsNeedRefresh.set(true);
-          this.dpmEditForm.markAsPristine();
-        },
-        error: (err) => {
-          console.error('Error updating DPMs:', err);
-        },
-      });
+    );
   }
-
-  formHasErrors(): boolean {
-    return !this.dpmEditForm.valid || this.formHasNonFormGroupErrors();
+  private problem(field: string, message: string) {
+    this.error.set(message);
+    this.field.set(field);
+    this.focus('#' + field);
   }
-
-  formMatchesOriginal(): boolean {
-    return JSON.stringify(this.dpmEditForm.value) === this.initialFormValue;
+  protected cancel(ed: Editor) {
+    this.reset();
+    this.draft.set({ ...this.draft()!, editor: undefined });
+    this.remember();
+    this.focus(
+      ed.source === this.draft()!.groups.length
+        ? '#add-group'
+        : '#row-' + ed.source + '-' + (ed.type ?? 'group')
+    );
   }
-
-  getTotalErrorCount(): number {
-    let count = 0;
-    this.groupsFormArray.controls.forEach((groupControl) => {
-      count += this.getGroupErrorCount(groupControl);
-    });
-    return count;
-  }
-
-  scrollToFirstError() {
-    for (const groupControl of this.groupsFormArray.controls) {
-      if (this.groupHasErrors(groupControl) || this.dpmsInGroupHaveErrors(groupControl)) {
-        const groupId = groupControl.value.id;
-        const element = document.getElementById(`dpmGroupName-${groupId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-          // Highlight the group card
-          const card = element.closest('app-card');
-          if (card) {
-            this.renderer.addClass(card, 'dpm-highlight-pulse');
-            setTimeout(
-              () => this.renderer.removeClass(card, 'dpm-highlight-pulse'),
-              ANIMATION_DURATIONS.HIGHLIGHT_PULSE
-            );
-          }
-        }
-        break;
+  protected stage(remove = false) {
+    const d = this.draft();
+    if (!d?.editor) return;
+    const ed = d.editor;
+    const groups = structuredClone(d.groups);
+    const source = groups[ed.source];
+    const name = ed.name.trim();
+    const isGroup = ed.type === undefined;
+    const max = isGroup ? 500 : 255;
+    if (!remove && (!name || name.length > max))
+      return this.problem('name', `Enter a name of up to ${max} characters.`);
+    const duplicate = (item: { name: string }) =>
+      item.name.trim().toLowerCase() === name.toLowerCase();
+    const nextId = () =>
+      Math.min(0, ...groups.flatMap((g) => [g.id!, ...g.types.map((t) => t.id!)])) - 1;
+    if (ed.type === undefined) {
+      if (source) groups.splice(ed.source, 1);
+      if (!remove) {
+        if (groups.some(duplicate)) return this.problem('name', 'A group already uses this name.');
+        groups.splice(ed.position - 1, 0, { ...(source ?? { id: nextId(), types: [] }), name });
+      }
+    } else {
+      const [existing] = source.types.splice(ed.type, 1);
+      if (!remove) {
+        const dest = groups[ed.destination];
+        if (dest.types.some(duplicate))
+          return this.problem('name', 'This group already has a type with this name.');
+        const points = Number(ed.points);
+        const old = d.base.groups.flatMap((g) => g.types).find((t) => t.id === existing?.id);
+        if (!/^[+-]?\d+$/.test(ed.points.trim()) || !validAmount(points, old?.points))
+          return this.problem('points', pointsError);
+        const color = this.color(ed.colorId);
+        if (
+          ed.colorId !== undefined &&
+          (!color ||
+            ((!color.active || !color.code.trim()) && ed.colorId !== old?.colorId) ||
+            this.occupied(ed, color))
+        )
+          return this.problem('color', 'Choose an available color.');
+        dest.types.splice(ed.position - 1, 0, {
+          id: existing?.id ?? nextId(),
+          name,
+          points,
+          ...(color ? { colorId: color.id } : {}),
+        });
       }
     }
+    this.reset();
+    this.draft.set({ base: d.base, groups, undo: [...d.undo, d.groups] });
+    this.remember();
+    this.notice.set(remove ? 'Removal staged. You can undo it before saving.' : 'Change staged.');
+    this.focus(this.latest() ? 'h2' : '#staged');
   }
 
-  private controlHasErrors(control: AbstractControl | null): boolean {
-    if (!control) return false;
-    return control.invalid;
+  protected reapply() {
+    const comparison = this.latest()!;
+    if (comparison.conflicts.length && !this.accepted()) return;
+    this.reset();
+    this.replace(comparison.latest, comparison.groups);
+    this.notice.set('Reapplied compatible changes. Review before saving.');
+    this.focus('h1');
+  }
+  protected focusReview() {
+    this.focus('h2');
+  }
+  protected review() {
+    this.reset();
+    const d = this.draft()!;
+    const error = validate(d.base, d.groups);
+    if (error) {
+      this.error.set(error);
+      this.focus('[role="alert"]');
+      return;
+    }
+    this.reviewing.set(true);
+    this.focus('h2');
+  }
+  protected back() {
+    this.reset();
+    this.focus(this.pending() || this.latest() ? 'h2' : this.ready() ? '#review' : 'h1');
+  }
+  protected save() {
+    const d = this.draft()!;
+    if (
+      this.busy() ||
+      !this.authorized() ||
+      !this.reviewing() ||
+      this.latest() ||
+      this.pending() ||
+      !this.ready() ||
+      (this.overview()?.signs && !this.signConfirmed())
+    )
+      return;
+    const requestId = crypto.randomUUID();
+    this.draft.set({ ...d, requestId });
+    this.send(
+      {
+        requestId,
+        input: { revision: d.base.revision, base: d.base, groups: payload(d.groups) },
+        status: 'UNKNOWN',
+        registration: true,
+      },
+      'register'
+    );
   }
 
-  private controlHasVisibleErrors(control: AbstractControl | null): boolean {
-    if (!control) return false;
-    // Only show errors if the control has been touched or is dirty
-    return control.invalid && (control.touched || control.dirty);
-  }
-
-  private groupNameIsDuplicated(groupControl: AbstractControl): boolean {
-    const nameControl = groupControl.get('name');
-    if (!nameControl) return false;
-
-    const groupName = nameControl.value as string;
-    const groupsArray = this.groupsFormArray;
-    return groupsArray.controls.some((group) => {
-      const groupFormGroup = group as FormGroup;
-      const groupValue = groupFormGroup.value as DpmGroupFormValue;
-      return (
-        this.normalizeStringEquals(groupValue.name, groupName) && groupFormGroup !== groupControl
-      );
+  protected send(ticket: Ticket, action: Action) {
+    if (!this.authorized() || this.busy()) return;
+    const { requestId, input } = ticket;
+    if (
+      action === 'execute' &&
+      (ticket.status !== 'REGISTERED' ||
+        this.outdatedReview() ||
+        !this.reviewing() ||
+        (this.overview()?.signs && !this.signConfirmed()))
+    )
+      return;
+    const scope = this.scope;
+    this.busy.set(
+      action === 'check'
+        ? 'Checking status…'
+        : action === 'cancel'
+          ? 'Canceling save…'
+          : 'Saving DPM types…'
+    );
+    this.error.set('');
+    this.pending.set(ticket);
+    this.remember();
+    const registering = action === 'register' || action === 'retry';
+    const request = registering
+      ? this.api.registerCatalog(requestId, input)
+      : action === 'check'
+        ? this.api.checkCatalog(requestId)
+        : this.api.resolveCatalog(requestId, action);
+    const uncertain = (missing = false) => {
+      this.resetReview();
+      this.pending.set({ ...ticket, status: 'UNKNOWN', missing });
+      this.remember();
+      this.focus('h2');
+    };
+    request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: (receipt) => {
+        this.busy.set('');
+        if (!this.authorized()) return;
+        if (
+          receipt?.requestId !== requestId ||
+          !sameContent(receipt.input, input) ||
+          !['REGISTERED', 'APPLIED', 'REJECTED'].includes(receipt.status) ||
+          (receipt.status === 'APPLIED' && !receipt.result)
+        )
+          return uncertain();
+        if (action === 'register' && scope === this.scope && receipt.status === 'REGISTERED') {
+          this.send({ requestId, input, status: 'REGISTERED' }, 'execute');
+        } else this.receive(receipt);
+      },
+      error: (e) => {
+        this.busy.set('');
+        if (this.lost(e.status)) return;
+        if (registering && [400, 409, 412].includes(e.status)) {
+          this.resetReview();
+          this.pending.set(undefined);
+          this.remember();
+          if (e.status === 400) {
+            this.error.set('Check the names, points and mappings. Nothing was saved.');
+            this.focus('[role="alert"]');
+          } else this.load();
+        } else uncertain(action === 'check' && e.status === 404);
+      },
     });
   }
 
-  private normalizeStringEquals(s1: string | null, s2: string | null): boolean {
-    if (!s1 || !s2) return false;
-    return s1.trim().toLowerCase() === s2.trim().toLowerCase();
+  private receive(receipt: CatalogCommand, current?: Catalog) {
+    this.resetReview();
+    if (receipt.status === 'REGISTERED') {
+      this.pending.set({
+        requestId: receipt.requestId,
+        input: receipt.input,
+        status: 'REGISTERED',
+      });
+      this.remember();
+      this.focus('h2');
+      return;
+    }
+    const d = this.draft();
+    const ownDraft = d?.requestId === receipt.requestId;
+    this.pending.set(undefined);
+    const useReceipt = ownDraft || (!d?.editor && !d?.undo.length);
+    if (receipt.status === 'APPLIED' && receipt.result) {
+      const latest =
+        current && current.revision > receipt.result.revision ? current : receipt.result;
+      this.current.set(latest);
+      if (useReceipt) this.replace(latest);
+      this.notice.set('DPM types saved. Reference ' + receipt.requestId);
+    } else {
+      if (useReceipt && !d?.undo.length)
+        this.replace(receipt.input.base, localIds(receipt.input.groups));
+      this.notice.set(
+        receipt.reason === 'CANCELED'
+          ? 'Save canceled. Your changes are still staged.'
+          : 'Changes were not saved. Check the latest DPM types.'
+      );
+    }
+    this.remember();
+    this.focus('h1');
+    this.api
+      .resolveCatalog(receipt.requestId, 'ack')
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({
+        error: () => {
+          /* Still listed at the next visit. */
+        },
+      });
+    if (!current && receipt.reason === 'STALE') this.load();
   }
 }

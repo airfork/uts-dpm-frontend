@@ -6,8 +6,19 @@ import { promisify } from 'node:util';
 export { expect };
 export const API_URL = 'http://localhost:8080/api';
 
+type FeedControl =
+  | 'legacy-day'
+  | 'feed-empty'
+  | 'feed-default'
+  | 'feed-large'
+  | 'feed-change'
+  | 'feed-malformed'
+  | 'feed-offline'
+  | 'feed-duplicate';
+
 async function socket(
   command:
+    | FeedControl
     | 'ready'
     | 'reset'
     | 'restart'
@@ -36,10 +47,10 @@ export async function facts(): Promise<{ events: number; effects: number; accept
 }
 
 export async function control(
-  command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'mixed-mail' | 'drain'
+  command: FeedControl | 'ready' | 'reset' | 'restart' | 'advance-hour' | 'mixed-mail' | 'drain'
 ) {
   const state = await socket(command);
-  expect(state).toMatchObject({ schema: 6, fixture: 6 });
+  expect(state).toMatchObject({ schema: 7, fixture: 7 });
   return state;
 }
 

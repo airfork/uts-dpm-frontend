@@ -1,292 +1,300 @@
-<div class="px-4 py-6 md:px-6 md:py-8">
-  <div class="max-w-5xl mx-auto">
-    <app-page-header
-      icon="pi-bolt"
-      title="Auto Generate"
-      variant="secondary"
-      [subtitle]="
-        submittedTime() ? 'Submitted @ ' + submittedTime() : 'Auto-detected DPMs from WhenToWork'
-      "
-    />
+<main class="m3-workflow numbers">
+  <header class="group between">
+    <h1>AutoGen</h1>
+    @if (batch(); as current) {
+      <span class="muted">WhenToWork · {{ date() }}, {{ current.day.slice(0, 4) }} ET</span>
+      @if (!task() && current.state === 'PREVIEW') {
+        <button class="action outline" [disabled]="!!busy()" (click)="refresh()">Refresh</button>
+      }
+    }
+  </header>
 
-    @if (unavailable()) {
-      <p role="alert">We couldn’t confirm today’s AutoGen status. Check it before submitting.</p>
-      <app-button variant="outline" (click)="load()">Check status</app-button>
-    } @else if (!loading() && submittedTime() && !autogenDpms().length) {
-      <p role="status">AutoGen was already submitted today. Batch details are unavailable.</p>
-    } @else if (!loading()) {
-      @if (autogenDpms().length > 0) {
-        <!-- Summary Statistics - Mobile Compact -->
-        <div
-          class="sm:hidden flex items-center justify-center gap-6 py-3 px-4 mb-4 bg-base-100 rounded-xl border border-neutral-200 dark:border-neutral-700"
-        >
-          <div class="flex items-center gap-1.5">
-            <i class="pi pi-list text-primary-500"></i>
-            <span class="font-semibold text-base-content">{{ autogenDpms().length }}</span>
-          </div>
-          <div class="w-px h-6 bg-neutral-200 dark:bg-neutral-700"></div>
-          <div class="flex items-center gap-1.5">
-            <i class="pi pi-plus-circle text-success-500"></i>
-            <span class="font-semibold text-success-600">{{ getPositiveCount() }}</span>
-          </div>
-          <div class="w-px h-6 bg-neutral-200 dark:bg-neutral-700"></div>
-          <div class="flex items-center gap-1.5">
-            <i class="pi pi-minus-circle text-error-500"></i>
-            <span class="font-semibold text-error-600">{{ getNegativeCount() }}</span>
-          </div>
-        </div>
+  @if (busy()) {
+    <p role="status">{{ busy() }}</p>
+  }
+  @if (notice()) {
+    <p role="status" class="notice" id="outcome" tabindex="-1">{{ notice() }}</p>
+  }
+  @if (failure() && !task()) {
+    <section class="notice" role="alert">
+      <h2 [attr.id]="notice() ? null : 'outcome'" tabindex="-1">
+        {{ feedUnavailable() ? 'WhenToWork unavailable' : 'Status unavailable' }}
+      </h2>
+      <p>{{ failure() }}</p>
+      @if (!feedUnavailable()) {
+        <button class="action outline" (click)="recover()">Check status</button>
+      } @else if (!batch()) {
+        <button class="action outline" (click)="refresh()">Refresh</button>
+      }
+    </section>
+  }
 
-        <!-- Summary Statistics - Desktop Cards -->
-        <div class="hidden sm:grid grid-cols-3 gap-4 mb-6 autogen-stats-grid">
-          <div class="autogen-stat-card autogen-stat-total">
-            <div class="autogen-stat-icon">
-              <i class="pi pi-list"></i>
-            </div>
-            <div class="autogen-stat-content">
-              <span class="autogen-stat-value">{{ autogenDpms().length }}</span>
-              <span class="autogen-stat-label">Total DPMs</span>
-            </div>
-          </div>
-          <div class="autogen-stat-card autogen-stat-success">
-            <div class="autogen-stat-icon">
-              <i class="pi pi-plus-circle"></i>
-            </div>
-            <div class="autogen-stat-content">
-              <span class="autogen-stat-value">{{ getPositiveCount() }}</span>
-              <span class="autogen-stat-label">Positive</span>
-            </div>
-          </div>
-          <div class="autogen-stat-card autogen-stat-dns">
-            <div class="autogen-stat-icon">
-              <i class="pi pi-minus-circle"></i>
-            </div>
-            <div class="autogen-stat-content">
-              <span class="autogen-stat-value">{{ getNegativeCount() }}</span>
-              <span class="autogen-stat-label">Negative</span>
-            </div>
-          </div>
+  @if (task(); as pending) {
+    <section class="notice">
+      <h2 [attr.id]="notice() ? null : 'outcome'" tabindex="-1">
+        {{
+          busy()
+            ? 'Submission in progress'
+            : pending.cancelling
+              ? 'Cancellation unconfirmed'
+              : ready()
+                ? 'Saved submission'
+                : 'Submission unconfirmed'
+        }}
+      </h2>
+      <p>Reference {{ pending.requestId.slice(0, 8) }} · Original review</p>
+      @if (failure()) {
+        <p class="error" role="alert">{{ failure() }}</p>
+      }
+      @if (lostPermission()) {
+        <p>
+          Only admins can correct a link. Cancel this request and ask an admin to verify the
+          account.
+        </p>
+      }
+      @if (!busy()) {
+        <p class="muted">
+          If the status remains unclear, contact a UTS administrator with the reference.
+        </p>
+        <div class="group">
+          <button class="action primary" (click)="perform(pending, 'check')">Check status</button>
+          @if (!pending.cancelling && !lostPermission()) {
+            <button class="action outline" (click)="confirmed.set(true)">Retry submission</button>
+          }
+          <button class="action" (click)="perform(pending, 'cancel')">
+            {{ pending.cancelling ? 'Retry cancellation' : 'Cancel submission' }}
+          </button>
         </div>
       }
+    </section>
+  }
 
-      <!-- Mobile Card Layout -->
-      <div class="md:hidden space-y-3">
-        @if (autogenDpms().length > 0) {
-          @for (dpm of autogenDpms(); track dpm; let i = $index) {
-            <div
-              class="autogen-mobile-card"
-              [class.autogen-mobile-card-dns]="!dpm.positive"
-              [class.autogen-mobile-card-success]="dpm.positive"
-              [style.animation-delay]="i * 30 + 'ms'"
-            >
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                  <div
-                    class="autogen-avatar"
-                    [class.autogen-avatar-dns]="!dpm.positive"
-                    [class.autogen-avatar-success]="dpm.positive"
-                  >
-                    {{ getInitials(dpm.name) }}
-                  </div>
-                  <div class="flex flex-col">
-                    <span class="font-medium text-base-content">{{ dpm.name }}</span>
-                    <span class="text-xs text-base-content/50"
-                      >{{ dpm.block }} · {{ dpm.startTime }} - {{ dpm.endTime }}</span
-                    >
-                  </div>
-                </div>
-                <span
-                  class="autogen-badge"
-                  [class.autogen-badge-dns]="!dpm.positive"
-                  [class.autogen-badge-success]="dpm.positive"
-                >
-                  <i
-                    class="pi text-xs"
-                    [class.pi-times-circle]="!dpm.positive"
-                    [class.pi-check-circle]="dpm.positive"
-                  ></i>
-                  {{ getStatusText(dpm) }}
-                </span>
-              </div>
-            </div>
-          }
-
-          <!-- Mobile Submit Button -->
-          <div class="flex justify-center py-4 mt-3">
-            @if (submittedTime()) {
-              <app-button variant="secondary" size="lg" [disabled]="true">
-                <i class="pi pi-check mr-2"></i>
-                Already Submitted
-              </app-button>
-            } @else {
-              <app-button variant="primary" size="lg" [disabled]="empty()" (click)="onSubmit()">
-                <i class="pi pi-send mr-2"></i>
-                Submit {{ autogenDpms().length }} {{ autogenDpms().length === 1 ? 'DPM' : 'DPMs' }}
-              </app-button>
-            }
-          </div>
-        } @else {
-          <!-- Mobile Empty State -->
-          <div
-            class="flex flex-col items-center justify-center py-16 px-6 bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700"
-          >
-            <div
-              class="w-16 h-16 rounded-full bg-gradient-to-br from-neutral-100 to-neutral-200 dark:from-neutral-800 dark:to-neutral-700 flex items-center justify-center mb-4 shadow-inner"
-            >
-              <i class="pi pi-inbox text-2xl text-neutral-400"></i>
-            </div>
-            <h3 class="text-lg font-semibold text-base-content mb-2">No DPMs Detected</h3>
-            <p class="text-sm text-base-content/60 text-center">
-              No autogenerated DPMs were found from WhenToWork today.
-            </p>
-          </div>
+  @if (batch(); as current) {
+    @let preview = current.state === 'PREVIEW';
+    @let editable = preview && !task() && !busy() && (!failure() || feedUnavailable());
+    @if (!preview) {
+      <section class="notice" role="status">
+        <div class="group between">
+          <h2 tabindex="-1">Batch submitted</h2>
+          <button class="action" [disabled]="!!busy()" (click)="today()">Today’s batch</button>
+        </div>
+        @if (submitted()) {
+          <p>{{ submitted() }}</p>
         }
-      </div>
-
-      <!-- Desktop Table Section -->
-      <div
-        class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-lg overflow-hidden"
-      >
-        @if (autogenDpms().length > 0) {
-          <div class="overflow-x-auto">
-            <table class="w-full autogen-table">
-              <thead>
-                <tr class="bg-gradient-to-r from-primary-600 to-primary-500 text-white">
-                  <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider">
-                    Driver
-                  </th>
-                  <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider">
-                    Block / Shift
-                  </th>
-                  <th class="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (dpm of autogenDpms(); track dpm; let i = $index) {
-                  <tr
-                    class="autogen-row"
-                    [class.autogen-row-dns]="!dpm.positive"
-                    [class.autogen-row-success]="dpm.positive"
-                    [style.animation-delay]="i * 30 + 'ms'"
-                  >
-                    <td class="px-6 py-4">
-                      <div class="flex items-center gap-3">
-                        <div
-                          class="autogen-avatar"
-                          [class.autogen-avatar-dns]="!dpm.positive"
-                          [class.autogen-avatar-success]="dpm.positive"
-                        >
-                          {{ getInitials(dpm.name) }}
-                        </div>
-                        <span class="font-medium text-base-content">{{ dpm.name }}</span>
-                      </div>
-                    </td>
-                    <td class="px-6 py-4">
-                      <div class="flex flex-col">
-                        <span class="font-mono text-sm text-base-content">{{ dpm.block }}</span>
-                        <span class="text-xs text-base-content/50"
-                          >{{ dpm.startTime }} - {{ dpm.endTime }}</span
-                        >
-                      </div>
-                    </td>
-                    <td class="px-6 py-4">
-                      <span
-                        class="autogen-badge"
-                        [class.autogen-badge-dns]="!dpm.positive"
-                        [class.autogen-badge-success]="dpm.positive"
-                      >
-                        <i
-                          class="pi text-xs"
-                          [class.pi-times-circle]="!dpm.positive"
-                          [class.pi-check-circle]="dpm.positive"
-                        ></i>
-                        {{ getStatusText(dpm) }}
-                      </span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Submit Button -->
-          <div
-            class="flex justify-center py-6 border-t border-neutral-200 dark:border-neutral-700 bg-base-50 dark:bg-base-200/50"
-          >
-            @if (submittedTime()) {
-              <app-button
-                variant="secondary"
-                size="lg"
-                [disabled]="true"
-                appTooltip="Autogen has already been called today"
-                tooltipPosition="top"
-              >
-                <i class="pi pi-check mr-2"></i>
-                Already Submitted
-              </app-button>
-            } @else {
-              <app-button variant="primary" size="lg" [disabled]="empty()" (click)="onSubmit()">
-                <i class="pi pi-send mr-2"></i>
-                Submit {{ autogenDpms().length }} {{ autogenDpms().length === 1 ? 'DPM' : 'DPMs' }}
-              </app-button>
-            }
-          </div>
+        @if (current.state === 'LEGACY') {
+          <p>Batch details are unavailable.</p>
         } @else {
-          <!-- Empty State -->
-          <div class="flex flex-col items-center justify-center py-20 px-6">
-            <div
-              class="w-20 h-20 rounded-full bg-gradient-to-br from-neutral-100 to-neutral-200 dark:from-neutral-800 dark:to-neutral-700 flex items-center justify-center mb-5 shadow-inner"
-            >
-              <i class="pi pi-inbox text-3xl text-neutral-400"></i>
-            </div>
-            <h3 class="text-xl font-semibold text-base-content mb-2">No DPMs Detected</h3>
-            <p class="text-sm text-base-content/60 text-center max-w-sm">
-              No autogenerated DPMs were found from WhenToWork today. Check back later or verify the
-              WhenToWork integration.
-            </p>
-          </div>
+          <p>These are the shifts saved at submission. Later schedule changes won’t affect them.</p>
         }
-      </div>
-    } @else {
-      <!-- Loading Skeleton -->
-      <div class="space-y-6">
-        <!-- Stats Skeleton - Desktop -->
-        <div class="hidden sm:grid grid-cols-3 gap-4">
-          @for (i of [0, 1, 2]; track i) {
-            <div
-              class="bg-base-100 rounded-xl border border-neutral-200 dark:border-neutral-700 p-4 flex items-center gap-3"
-            >
-              <app-skeleton width="w-10" height="h-10" rounded="lg" />
-              <div class="space-y-2">
-                <app-skeleton width="w-8" height="h-6" />
-                <app-skeleton width="w-16" height="h-3" />
-              </div>
-            </div>
-          }
-        </div>
-
-        <!-- Stats Skeleton - Mobile -->
-        <div
-          class="sm:hidden flex items-center justify-center gap-6 py-3 px-4 bg-base-100 rounded-xl border border-neutral-200 dark:border-neutral-700"
-        >
-          @for (i of [0, 1, 2]; track i) {
-            <app-skeleton width="w-8" height="h-5" />
-          }
-        </div>
-
-        <!-- Mobile Card Skeleton -->
-        <div class="md:hidden">
-          <app-card-skeleton [count]="5" [showAvatar]="true" />
-        </div>
-
-        <!-- Desktop Table Skeleton -->
-        <div
-          class="hidden md:block bg-base-100 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-lg overflow-hidden"
-        >
-          <app-table-skeleton [rows]="5" [columns]="3" [showAvatar]="true" />
-        </div>
-      </div>
+      </section>
     }
-  </div>
-</div>
+    @if (summary().length || changes().size || removed().length) {
+      <section class="notice">
+        <h2>Changes since review</h2>
+        @for (text of summary(); track $index) {
+          <p class="literal">{{ text }}</p>
+        }
+        @if (removed().length) {
+          <details>
+            <summary class="action">
+              {{ removed().length }} removed {{ removed().length === 1 ? 'shift' : 'shifts' }}
+            </summary>
+            @for (text of removed(); track $index) {
+              <p class="literal">{{ text }}</p>
+            }
+          </details>
+        }
+        @if (changes().size) {
+          <button class="action" (click)="jump(counts().changed)">
+            Review {{ counts().changed.length }} changed
+            {{ counts().changed.length === 1 ? 'shift' : 'shifts' }}
+          </button>
+        }
+      </section>
+    }
+    @if (current.state !== 'LEGACY') {
+      @if (current.issues.length || !current.mappings.length) {
+        <div class="notice">
+          <h2>{{ current.issues.length ? 'Check AutoGen setup' : 'No active mappings' }}</h2>
+          @for (issue of current.issues; track $index) {
+            <p class="error">{{ issue }}</p>
+          }
+          <p>Ask an admin to check WhenToWork colors in DPM types, then refresh.</p>
+        </div>
+      } @else if (!rows().length) {
+        <div class="notice">
+          <h2>No eligible shifts</h2>
+          <p>Nothing has been submitted. Refresh after the schedule changes.</p>
+        </div>
+      }
+      <div class="group between">
+        <ng-container *ngTemplateOutlet="countsText" />
+        @if (rows().length && preview) {
+          <div class="group">
+            @if (counts().issues.length) {
+              <button class="action" (click)="jump(counts().issues)">
+                {{ counts().issues.length }} to check
+              </button>
+            }
+            @if (counts().resolved.length) {
+              <button class="action" (click)="jump(counts().resolved)">
+                {{ counts().resolved.length }} matched
+              </button>
+            }
+          </div>
+        }
+      </div>
+      @if (rows().length) {
+        <div
+          class="scroll"
+          role="region"
+          aria-label="AutoGen shifts"
+          tabindex="0"
+          (scroll)="saveScroll($event)"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Block</th>
+                <th scope="col">Shift</th>
+                <th scope="col">DPM recipient</th>
+                <th scope="col">DPM type and notes</th>
+                <th scope="col">Suggested</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of rows(); track item.index) {
+                @let row = item.row;
+                @let needs = item.needsMatch;
+                <tr
+                  [id]="'shift-' + item.index"
+                  tabindex="-1"
+                  [class.updated]="item.changes.length"
+                >
+                  <td>
+                    {{ row.block }}<small>{{ row.location }}</small>
+                  </td>
+                  <td>
+                    <span>{{ row.start }}–{{ row.end }}</span>
+                  </td>
+                  <td>
+                    @if (item.person; as person) {
+                      @if (editable && !needs && (admin || !row.person)) {
+                        <button
+                          class="match"
+                          [attr.aria-label]="'Change match for ' + identity(person)"
+                          (click)="matching.set(item)"
+                        >
+                          {{ identity(person) }}
+                        </button>
+                      } @else {
+                        <strong>{{ identity(person) }}</strong>
+                      }
+                    }
+                    @if (needs) {
+                      <button
+                        class="match"
+                        [disabled]="!editable || !row.employeeId"
+                        (click)="matching.set(item)"
+                      >
+                        Match {{ row.sourceName || 'employee' }}
+                      </button>
+                    }
+                    @if (needs || item.person?.name !== row.sourceName) {
+                      <small>WhenToWork {{ row.sourceName }} #{{ row.employeeId }}</small>
+                    }
+                  </td>
+                  <td>
+                    {{ row.mapping.type }}
+                    <small>{{ row.mapping.group }} · {{ row.mapping.color }}</small>
+                    @if (row.notes) {
+                      <p class="literal">{{ row.notes }}</p>
+                    }
+                    @if (item.issues.length) {
+                      <p class="error">{{ item.issues.join(' ') }}</p>
+                      <p class="literal">Shift #{{ row.shiftId }} · {{ row.description }}</p>
+                      <p class="muted">Correct the source or ask an admin, then refresh.</p>
+                    }
+                    @for (change of item.changes; track $index) {
+                      <p class="literal change">{{ change }}</p>
+                    }
+                  </td>
+                  <td>{{ row.mapping.points | signedPoints }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (preview && !task()) {
+          <footer class="group between">
+            @if (counts().issues.length) {
+              <button class="action" (click)="jump(counts().issues)">
+                Check unresolved shifts
+              </button>
+            } @else {
+              <p class="muted">The full batch goes to managers for review.</p>
+            }
+            <button class="action primary" [disabled]="!canSubmit()" (click)="confirmed.set(true)">
+              Review submission
+            </button>
+          </footer>
+        }
+      }
+    }
+    @if (matching(); as item) {
+      <app-match-dialog
+        [item]="item"
+        [admin]="admin"
+        [count]="count(item.row.employeeId)"
+        (picked)="choose($event)"
+        (closed)="matching.set(null)"
+      />
+    }
+    <app-modal [open]="confirmed()" (close)="confirmed.set(false)">
+      <h2 modal-header>Submit the daily batch?</h2>
+      <div modal-body class="stack">
+        <div>
+          <strong>{{ date() }}, {{ current.day.slice(0, 4) }} ET</strong>
+          <ng-container *ngTemplateOutlet="countsText" />
+        </div>
+        <div>
+          <p>
+            {{ counts().resolved.length }} matched
+            {{ counts().resolved.length === 1 ? 'shift' : 'shifts' }} ·
+            {{ selections().length }} new or changed
+            {{ selections().length === 1 ? 'match' : 'matches' }}
+          </p>
+          @for (choice of selections(); track choice.employeeId) {
+            <p>
+              {{ choice.from }} #{{ choice.employeeId }} →
+              <strong>{{ identity(choice.person) }}</strong>
+            </p>
+          }
+        </div>
+        <p>Only one batch can be submitted for this day. DPMs will be pending until reviewed.</p>
+      </div>
+      <div modal-footer class="group between">
+        <button class="action" data-modal-cancel (click)="confirmed.set(false)">Cancel</button>
+        <button class="action primary" (click)="submit()">
+          Submit {{ rows().length }} {{ rows().length === 1 ? 'DPM' : 'DPMs' }} for {{ date() }}
+        </button>
+      </div>
+    </app-modal>
+  }
+</main>
+
+<ng-template #countsText>
+  @if (batch(); as current) {
+    <div>
+      <p>
+        <strong>{{ rows().length }}&nbsp;included</strong> · {{ counts().positive }}&nbsp;positive ·
+        {{ counts().negative }}&nbsp;negative · {{ counts().zero }}&nbsp;zero
+      </p>
+      <p class="muted">
+        {{ counts().excluded }}&nbsp;excluded · {{ current.excluded.unpublished }}&nbsp;unpublished
+        · {{ current.excluded.nonBlock }}&nbsp;non-block ·
+        {{ current.excluded.unmapped }}&nbsp;unmapped
+      </p>
+    </div>
+  }
+</ng-template>

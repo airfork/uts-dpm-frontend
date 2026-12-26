@@ -8,6 +8,7 @@ import {
 } from '@angular/router';
 import { map } from 'rxjs';
 import { Roles } from './roles.types';
+import { access } from '../ui/navbar/navigation';
 import { AuthService } from '../services/auth.service';
 
 export { landingFor } from './roles.types';
@@ -23,7 +24,7 @@ function check(route: ActivatedRouteSnapshot, state: RouterStateSnapshot) {
   if (password && auth.userData.changeRequired && auth.isAuthenticated()) return true;
   const roles: Roles[] =
     path === 'dpm' && route.queryParamMap.getAll('tab').includes('edit')
-      ? ['ADMIN']
+      ? access.catalog
       : (route.data['allowedRoles'] ?? []);
   return auth.refresh().pipe(
     map((user) => {

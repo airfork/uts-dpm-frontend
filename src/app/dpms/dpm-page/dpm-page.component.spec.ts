@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideToastr } from 'ngx-toastr';
 import { provideHttpClient } from '@angular/common/http';
@@ -9,7 +10,11 @@ import { AuthService } from '../../services/auth.service';
 import { DpmService } from '../../services/dpm.service';
 import { UserService } from '../../services/user.service';
 import { EASTERN_TODAY } from '../../ui/service-date/service-day';
+import { EditDpmsComponent } from '../edit-dpms/edit-dpms.component';
 import { DpmPageComponent } from './dpm-page.component';
+
+@Component({ selector: 'app-edit-dpms', template: '' })
+class CatalogStubComponent {}
 
 describe('Manual entry', () => {
   const url = environment.baseUrl + '/dpms/manual/';
@@ -89,7 +94,6 @@ describe('Manual entry', () => {
         {
           provide: DpmService,
           useValue: {
-            getDpmColors: () => of([]),
             getDpmGroups: () =>
               of([
                 {
@@ -116,6 +120,9 @@ describe('Manual entry', () => {
           },
         },
       ],
+    }).overrideComponent(DpmPageComponent, {
+      remove: { imports: [EditDpmsComponent] },
+      add: { imports: [CatalogStubComponent] },
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -336,6 +343,19 @@ describe('Manual entry', () => {
     expect(reg.request.body.endTime).toBe('0230');
     reg.error(new ProgressEvent('error'));
   });
+  it('withdraws the editor without opening manual entry while admin access is interrupted', () => {
+    role = 'ADMIN';
+    mount();
+    query.next(convertToParamMap({ tab: 'edit' }));
+    fixture.detectChanges();
+    expect(el('app-edit-dpms')).toBeTruthy();
+    role = '';
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(el('app-edit-dpms')).toBeNull();
+    expect(el('app-new-dpm')).toBeNull();
+    http.expectNone(url + 'outstanding');
+  });
   it('limits the legacy editor link to an admin and preserves the draft on Back', () => {
     role = 'ADMIN';
     mount();
@@ -348,6 +368,7 @@ describe('Manual entry', () => {
     http.match(url + 'outstanding').forEach((r) => r.flush([]));
     fixture.detectChanges();
     expect(el('#block').value).toBe('B11');
+    expect(el('app-edit-dpms')).toBeNull();
   });
 
   it('keeps acknowledgement errors separate from a successful receipt and supports another try', () => {

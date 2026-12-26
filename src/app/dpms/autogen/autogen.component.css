@@ -1,0 +1,101 @@
+main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+header h1 {
+  margin-right: auto;
+}
+main .scroll {
+  margin-top: 0;
+  min-height: 12rem;
+}
+.scroll tr {
+  scroll-margin-top: 4rem;
+}
+.scroll tr:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.scroll small {
+  display: block;
+}
+.scroll td {
+  overflow-wrap: anywhere;
+}
+.scroll td:nth-child(2) span {
+  white-space: nowrap;
+}
+.literal {
+  white-space: pre-wrap;
+}
+.match {
+  min-height: var(--target);
+  font-weight: 600;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+  text-align: left;
+}
+.updated {
+  background: var(--wash);
+}
+.change {
+  font-weight: 600;
+}
+main :is(.notice, h2) {
+  scroll-margin-top: 5rem;
+}
+@media (min-width: 40.01rem) {
+  main {
+    max-height: calc(100dvh - 6.5rem);
+  }
+  main .scroll {
+    flex: 1 1 auto;
+  }
+  .scroll table {
+    table-layout: fixed;
+    border-collapse: separate;
+  }
+  .scroll table :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+  .scroll th:nth-child(1) {
+    width: 16%;
+  }
+  .scroll th:nth-child(2) {
+    width: 7rem;
+  }
+  .scroll th:nth-child(3) {
+    width: 27%;
+  }
+  .scroll th:last-child {
+    width: 6.5rem;
+  }
+  .scroll table td:has(.match) {
+    padding-block: 0;
+  }
+}
+@media (max-width: 40rem) {
+  main .scroll {
+    min-height: auto;
+  }
+  .scroll table td:nth-child(3) {
+    grid-column: 1 / -1;
+    padding-right: 5rem;
+    grid-row: 1;
+  }
+  .scroll table td:last-child {
+    align-self: start;
+  }
+  .scroll table td:first-child small {
+    display: inline;
+    margin-left: 0.5rem;
+  }
+  .match {
+    margin-block: -0.5rem;
+  }
+  footer .primary {
+    width: 100%;
+  }
+}

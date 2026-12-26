@@ -40,7 +40,7 @@ export const DPM_ROUTES: Route[] = [
         title: GenerateTitle('AutoGen'),
         canActivate: [authGuard],
         data: {
-          allowedRoles: access.entry,
+          allowedRoles: access.autogen,
         },
       },
       {

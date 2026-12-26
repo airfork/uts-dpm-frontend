@@ -13,7 +13,7 @@ const narrow = '(max-width: 56rem)';
 const compact = '(max-width: 37rem)';
 const destinations = [
   { path: '/dpm', label: 'New DPM', roles: access.entry },
-  { path: '/autogen', label: 'AutoGen', roles: access.entry },
+  { path: '/autogen', label: 'AutoGen', roles: access.autogen },
   { path: '/approvals', label: 'Approvals', roles: access.review },
   { path: '/drivers', label: 'My Drivers', roles: access.drivers },
   { path: '/datagen', label: 'Exports', roles: access.exports },

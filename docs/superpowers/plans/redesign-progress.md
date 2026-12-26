@@ -570,6 +570,15 @@ Inspected the rendered reports and custom date controls at 320, 768 and 1280 px 
 - The preview cache is per process. Keep requests on the same process or expect a refresh after a miss. It allows 128 entries with estimated limits of 32 MiB per report and 64 MiB combined. Two captures and one download may run concurrently per instance. The workbook limit is 16 MiB. These limits do not predict peak heap use. Measure peak memory, temporary storage and user-write latency at target scale. The final lock timeout is five seconds per statement. There is a ten-second check between writes and a server-wide ten-second Tomcat connection timeout. Test slow networks and other endpoints during rehearsal.
 - No production data, live provider, hosted preview, live mail, merge or deployment was involved.
 
+## 7 · Paired rehearsal complete locally, release on hold
+
+See the [plan and review amendments](2026-12-25-11-rehearsal.md) and [release manifest, exact commands, evidence and recovery rules](../../release/milestone-7.md). The tested candidates are frontend `0f1b26da696f1eae6fdd6c90fa790a315595d5b7` and backend `0536e742dcc01937546e68c5cf64f1e7942f6b73`. The subsequent frontend documentation commit records those identities. Both branches remain separate from main.
+
+- Retired two incompatible GETs with refresh guidance and moved the new reads to /api/users/{id}/profile and /api/autogen/preview. The paired app still uses the existing page URLs. Fixed missing production icons and differing CSS between clean and working builds.
+- Angular passed 969 tests with 94.27% line coverage. Development passed 95 Chromium checks before the final backend retired-route adjustment. The optimized pair passed 88 checks without retries, plus output validation for 20 email captures and five downloads. Production npm audit was clean. The development-only tar advisory remains open.
+- Spring Boot passed 310 tests with JaCoCo. PostgreSQL 16 and 17 completed the isolated populated migration, rollback and two restores. The prior release bootstrap failed on both. Inspect the actual schema separately. A smaller PG17 test demonstrated closed admission, drain, restart and preservation of one balance effect and one uncertain mail attempt. Its controls are test-only.
+- No production data access, live mail, hosted preview, merge, migration of an existing database or deployment. The local launcher was stopped.
+
 ## Next dependency
 
-Prepare [7 · Paired rehearsal and release decision](2026-12-25-redesign-implementation.md#7--paired-rehearsal-and-release-decision) on the paired candidates. Include backup restoration, capacity, rollback, real-device accessibility and workbook compatibility. Keep release authorization, production operations and deployment separate.
+Keep the release on hold. Establish hosted pause and drain controls and verified prior artifacts. Arrange an authorized schema, recovery and capacity check, confirm operational staffing and finish real-device, email client, Excel and load checks from the manifest. Record the evidence against the exact pair before reconsidering release. Any deployment requires a separate decision.

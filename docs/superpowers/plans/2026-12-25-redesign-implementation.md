@@ -10,7 +10,7 @@
 
 ---
 
-**Milestones 0 through 6 verified on the redesign branches.** See the [implementation progress](redesign-progress.md) for paired commits, checks and remaining work. This is the cross-repository sequence and acceptance plan. The completed milestones have detailed execution plans. Later milestones specify dependencies, code ownership, fixtures and exit tests. Expand each into its own test-first execution plan against the resulting code before starting that milestone. Do not treat this document as a deployment instruction.
+**Milestones 0 through 6 verified. Milestone 7 rehearsed locally. Release on hold.** See the [implementation progress](redesign-progress.md) for paired commits, checks and remaining work. This is the cross-repository sequence and acceptance plan. The completed milestones have detailed execution plans. Later milestones specify dependencies, code ownership, fixtures and exit tests. Expand each into its own test-first execution plan against the resulting code before starting that milestone. Do not treat this document as a deployment instruction.
 
 [Authoritative behavior](../../WORKFLOWS.md) · [Visual system](../../DESIGN.md) · [Acceptance scenarios](../../HANDOFF.md#acceptance-scenarios) · [Evidence](../../reviews/2026-12-25-uts-dpm/README.md)
 
@@ -180,6 +180,10 @@ Split the following into separate paired changes. Finish the session and authori
 
 ## 7 · Paired rehearsal and release decision
 
+[Rehearsal plan](2026-12-25-11-rehearsal.md) · [Release decision and evidence](../../release/milestone-7.md)
+
+Local tests passed. Open items below have partial evidence. They still require hosted controls, prior artifacts, operator confirmation or checks with actual devices and clients.
+
 **Proposed rollout.** Keep unfinished work off the production branches. Prefer a short, rehearsed write pause for a coordinated cutover over two active writers with different balance and daily-batch rules. Choose the window with operations. No deployment, production access, destructive action or merge is part of this planning task.
 
 - [ ] Prepare a manifest of candidate frontend and backend SHAs, schema scripts with checksums, prior artifacts, feature exposure, support contact, rollback owner and verification results. Check actual Heroku deploy settings independently. A push to F’s main triggers `.github/workflows/firebase-hosting-merge.yml`, separately from CI. Do not use a merge to discover whether a release works.
@@ -187,7 +191,7 @@ Split the following into separate paired changes. Finish the session and authori
 - [ ] Rehearse clean install and populated upgrade, measuring elapsed time, peak storage, relationships, balances, status counts, pending assignment coverage, prior batch dates and mail suppression. Reconcile all occupied dates after rollback and restart, including duplicate markers on the same Eastern day. Include both the current Testcontainers major and the production PostgreSQL major. Restore a disposable backup and compare facts before accepting the recovery procedure. Retain old structures through the agreed recovery period.
 - [ ] Exercise the release order in rehearsal. Pause mutations and scheduled jobs, drain active writes and mail, reconcile uncertain outcomes, take a verified recovery point, run expansion and backfill, then start the candidate service with new writes still closed. Verify existing reads or an explicit refresh response. Publish the paired web artifact in the rehearsal environment. Reject stale clients’ incompatible writes server-side, including legacy reset and mail GETs. Confirm old direct report links cannot bypass the snapshot check. Verify role and routing smoke cases. Resume only after agreement on the paired state.
 - [ ] Stop on changed balances, missing records, duplicate events, access leakage, an unverified backup, failed authorization, inconsistent batch days or insufficient capacity. Before accepting new writes, restore the prior artifact pair with a compatible schema or the verified recovery point as rehearsed. After accepting writes, pause again and preserve receipts and transactions. Reconcile forward or use a proven lossless reverse migration. Never restore an older dump over accepted work or replay ambiguous mail.
-- [ ] Record actual evidence and deviations. Keep deployment and any removal of compatibility structures as separate owner decisions. A historical Impeccable score, mock response or isolated component screenshot is not a release result.
+- [x] Record actual evidence and deviations. Keep deployment and any removal of compatibility structures as separate owner decisions. A historical Impeccable score, mock response or isolated component screenshot is not a release result.
 
 ### Optional follow-up · Owner-only visibility
 

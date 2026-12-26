@@ -267,8 +267,60 @@ CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
 
 The paired tests use PostgreSQL, real sign-in and a recording transport. They cover optional setup, mailbox scanner visits, two valid alternatives, pre-save sign-in, expiry at the exact hour, service restart, reauthentication, address conflicts in two tabs, old mailbox links and revocation of existing bearers. Backend tests also cover the seven-day boundary, simultaneous saves, quota isolation, stale dispatch, disabled accounts and ambiguous delivery. Reviewed rendered forms in Chromium at 320, 768 and 1280 px across both appearances and rendered both emails at 320 and 768 px. Email content uses explicit light surfaces. Physical devices, screen reader speech and live inbox clients remain release checks.
 
+## 4B · Roster and staff history
+
+The [roster plan](2026-12-25-06-roster.md) starts at Angular `3af5df3` and Spring Boot `2a557e2`. Pair Angular `9a501f2` with Spring Boot `0de609a`. The paired launcher requires schema 4 and fixture 4.
+
+### What changed
+
+- Managers use My Drivers at `/drivers`. Search and open only current assignments, including staff, and read all historical DPMs and statuses. Driver-facing history retains the personal visibility and six-month rules. Admins have Users, Assigned to me, account management and the same individual ledger with pending links to Approvals. Profile editing, transfer and account actions stay admin-only.
+- People with matching names carry account numbers. New profiles require an explicit eligible manager ID. Server reads check current membership and role in one snapshot. Search, restored views, history paging and deep links recheck access. When a demoted admin retains an assignment, even a successful manager history response must remove the private editor.
+- From an individual profile choose Change manager. From a reviewer choose Reassign drivers to move a subset or all remaining assignments. Ending review rights moves all reports, including self-assignment, in the same transaction. A reviewer staying in role may manage themselves. A departing reviewer cannot receive the transfer. An ordinary edit cannot bypass this flow. Deletion is blocked with remaining reports until 4D.
+- Schema 4 advances account revisions on role changes and stores a private transfer receipt with the reviewed assignment IDs, revisions, pending counts and frozen names. Registration has no assignment effect. Confirm executes the saved request once. Recover it by reopening the source transfer page. A restored registration needs explicit review. Acknowledgement removes a result from the outstanding list and retains replay evidence. The affected people keep their balances and history. Obsolete reviews reject atomically. AutoGen waits for roster writes after retrieving shifts.
+- Independent plan review led to durable registration and role revision checks. Implementation review added tests for stale profile access, paging after reassignment, wrong-recipient draft restoration, blank legacy names and pending work arriving while a writer waits. A test with a real mock shift provider and a concurrent role change confirmed the existing account check rejects a stale AutoGen submitter.
+
+### Verification
+
+Use Java 21, Docker and Node 22.14.0. Run the launcher in a separate clean copy of the backend at the same revision. The browser runs use Chromium, a disposable PostgreSQL database and the recording mail transport.
+
+```sh
+# Spring Boot
+./mvnw test -Dtest=UserServiceTest,UserControllerTest,AuthServiceTest,AuthControllerTest,UserDpmServiceTest
+./mvnw clean verify
+jar tf target/uts-dpm-1.3.0.jar
+git diff --cached --check
+git diff --check 2a557e2..HEAD
+
+# Angular
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+npm ls --all
+npm audit --omit=dev
+git diff --cached --check
+git diff --check 3af5df3..HEAD
+
+# After ./paired.sh start in the separate backend copy
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line tests/e2e/roster.spec.ts tests/e2e/administration.spec.ts tests/e2e/login.spec.ts
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+52 focused and 210 total backend tests passed with zero skips. JaCoCo passed. The suite covers upgrades from populated earlier versions, rehearsal rollback, repeat installation, two reviewers, concurrent writes, changed membership, role round trips, lost replies, restarts and both newly generated workbooks before and after a transfer. Angular passed 870 tests with 85.35% line coverage. Type checks, formatting, lint, gallery exclusion, guide, license, dependency tree and production build passed. Production npm audit reported zero vulnerabilities. The existing 7.19 kB DPM type editor stylesheet warning remains. No package changes were made in 4B. See 4A for the development dependency and unresolved dependency graph findings.
+
+The paired tests passed 19 focused cases and all 71 Chromium cases with retries disabled. The paired launcher was stopped. Scenarios include restoring keyboard focus and search on Back, finding a hidden record after reflow, losing access between pages, retaining a manager assignment after losing admin access, ID-based profile creation, losing both transfer responses, a service restart and a competing reassignment. Inspected local Chromium screenshots of the directory, staff history, profiles, transfer and confirmation at 320 px and larger widths up to 1200 px, including dark history. No physical device or screen reader speech test was run.
+
 ## Next dependency
 
-Prepare [4B · Roster and read-only history](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Keep manager history scoped to current assignments and profile mutations admin-only. Retain address revision checks when introducing broader profile revision checks in 4C. Reversal remains admin-only in 4C. Bulk points commands and their legacy GET replacements remain in 4D.
+Prepare [4C · Reversal, conversion and adjustments](2026-12-25-redesign-implementation.md#4--account-access-and-administration). Reversal stays admin-only. Keep email address revisions and require current balance, account and event revisions on the affected commands. The current point and full-time edits still need the 4C preview and stale-write protection. Carry deletion, account removal with reports, and bulk command replacements into 4D. Fresh export scope passed. Serializing final workbook release with a concurrent assignment change belongs to milestone 6. Recheck storage during release rehearsal, including retained transfer receipts and their labels.
 
-**Release boundary.** Before release verify the HTTPS application origin and the staffed `APP_EMAIL_SUPPORT` address for lost mailbox access. With no support configured the access email directs people to their manager. Use a coordinated schema 3 upgrade and cutover. No live account, production migration, Mailgun send, preview, PR, deployment or merge was used.
+**Release boundary.** Use a coordinated schema 4 upgrade and cutover. Before release verify the HTTPS application origin and staffed `APP_EMAIL_SUPPORT` mailbox. No live accounts, live mail, production migration, preview, PR, deployment or merge.

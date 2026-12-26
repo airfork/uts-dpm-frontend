@@ -1,0 +1,291 @@
+@if (authorized()) {
+  @if (failed()) {
+    <div role="alert" tabindex="-1" class="notice">
+      Couldn’t check balance history or saved changes.
+      <button class="action outline" type="button" (click)="load()">Retry</button>
+    </div>
+  } @else if (ticket(); as item) {
+    @let input = item.input;
+    @let label = labels[input.kind];
+    @let applied = item.status === 'APPLIED';
+    <section class="receipt" aria-labelledby="balance-review">
+      <div>
+        <h2 tabindex="-1" id="balance-review">
+          @switch (item.status) {
+            @case ('APPLIED') {
+              {{ label.complete }}
+            }
+            @case ('REJECTED') {
+              {{ item.rejection === 'CANCELED' ? 'Change canceled' : 'Change not applied' }}
+            }
+            @case ('REGISTERED') {
+              {{ reviewing() ? 'Review change' : 'Saved change' }}
+            }
+            @default {
+              {{ busy() || 'Change unconfirmed' }}
+            }
+          }
+        </h2>
+        <p class="muted">
+          Reference {{ item.requestId }}
+          @if (item.status !== 'UNKNOWN' && item.resolvedAt) {
+            · {{ dateLabel(item.resolvedAt) }}
+          }
+        </p>
+      </div>
+      <div>
+        <p>
+          <strong>{{ item.preview ? item.preview.name : 'Account #' + input.recipientId }}</strong>
+          @if (!applied) {
+            · {{ label.title }}
+          }
+        </p>
+        @if (input.eventId) {
+          <p>
+            DPM-{{ input.eventId }}
+            @if (item.preview?.event; as event) {
+              · {{ event.typeName || 'Type unavailable' }} · {{ event.points | signedPoints }}<br />
+              Shift date {{ event.date }} · Block {{ event.block || 'unavailable' }}
+            }
+          </p>
+        }
+        @if (input.reason) {
+          <p class="reason">{{ input.reason }}</p>
+        }
+      </div>
+      @if (item.preview; as impact) {
+        <div>
+          @if (item.status === 'REJECTED' || item.status === 'UNKNOWN') {
+            <p>Original preview</p>
+          }
+          <dl class="impact">
+            <div>
+              <dt>Before</dt>
+              <dd>{{ impact.before | signedPoints }}</dd>
+            </div>
+            <div>
+              <dt>Change</dt>
+              <dd>{{ impact.delta | signedPoints }}</dd>
+            </div>
+            <div>
+              <dt>After</dt>
+              <dd>{{ impact.after | signedPoints }}</dd>
+            </div>
+          </dl>
+        </div>
+        @if (item.status === 'APPLIED' || item.status === 'REGISTERED') {
+          @switch (input.kind) {
+            @case ('FULL_TIME') {
+              <p>
+                {{ applied ? 'Closed' : 'Close' }} {{ impact.pending }} pending
+                {{ impact.pending === 1 ? 'DPM' : 'DPMs' }} across all dates without email. Approved
+                records stay visible. Later approvals and reversals still affect the balance.
+              </p>
+            }
+            @case ('PART_TIME') {
+              <p>The balance and all DPMs stay the same. No email.</p>
+            }
+            @case ('REVERSE') {
+              <p>
+                {{
+                  applied ? 'Hidden from the driver.' : 'Hide this DPM from the driver permanently.'
+                }}
+                It stays out of Approvals.
+                {{
+                  applied
+                    ? 'A correction email was queued.'
+                    : 'Queue a correction email for the driver.'
+                }}
+              </p>
+            }
+            @case ('ADJUST') {
+              <p>All DPMs stay the same. No email.</p>
+            }
+          }
+        }
+      } @else if (input.kind === 'ADJUST') {
+        <p>Requested change {{ input.delta | signedPoints }}</p>
+      }
+      @if (item.status === 'UNKNOWN' && !busy()) {
+        <p role="alert">
+          Check status before trying again. If the result is still unclear, give this reference to a
+          UTS administrator.
+        </p>
+      }
+      @if (item.status === 'REJECTED' && item.rejection !== 'CANCELED') {
+        <p role="alert">
+          @switch (item.rejection) {
+            @case ('STALE_REVIEW') {
+              The account or DPM changed. Review the latest details before trying again.
+            }
+            @case ('BALANCE_OUT_OF_RANGE') {
+              The resulting balance must be between −32768 and +32767 points.
+            }
+            @default {
+              The balance impact is unavailable. Check the current details before trying again.
+            }
+          }
+        </p>
+      }
+      <div class="group between">
+        @switch (item.status) {
+          @case ('UNKNOWN') {
+            @if (!busy()) {
+              <button type="button" class="action primary" (click)="send(item, 'check')">
+                Check status
+              </button>
+              @if (item.missing && item.registration) {
+                <button type="button" class="action outline" (click)="send(item, 'retry')">
+                  Retry registration
+                </button>
+              }
+            }
+          }
+          @case ('REGISTERED') {
+            <button
+              type="button"
+              class="action"
+              [disabled]="!!busy()"
+              (click)="send(item, 'cancel')"
+            >
+              Cancel
+            </button>
+            @if (reviewing()) {
+              <button
+                type="button"
+                class="action"
+                [class.danger]="input.kind === 'REVERSE' || input.kind === 'FULL_TIME'"
+                [class.primary]="input.kind === 'ADJUST' || input.kind === 'PART_TIME'"
+                [disabled]="!!busy()"
+                (click)="$event.detail < 2 && send(item, 'execute')"
+              >
+                {{ label.confirm }}
+              </button>
+            } @else if (!busy()) {
+              <button type="button" class="action outline" (click)="review(item)">
+                Review again
+              </button>
+            }
+          }
+          @default {
+            <button type="button" class="action primary" [disabled]="!!busy()" (click)="done(item)">
+              Done
+            </button>
+          }
+        }
+      </div>
+      @if (error()) {
+        <p role="alert" class="error">{{ error() }}</p>
+      }
+    </section>
+  } @else if (info() && !busy()) {
+    <section class="balance" aria-labelledby="balance-title">
+      <div class="group between">
+        <h2 id="balance-title" tabindex="-1">
+          Current balance <span>{{ (outdated() ? null : profile().points) | signedPoints }}</span>
+        </h2>
+        @if (!draft() && !outdated()) {
+          <div class="group actions">
+            <button
+              type="button"
+              class="action outline"
+              id="adjust-balance"
+              (click)="toggleAdjustment()"
+            >
+              Adjust balance
+            </button>
+            <button type="button" class="action" id="change-employment" (click)="employment()">
+              Change employment
+            </button>
+          </div>
+        }
+      </div>
+      @if (draft(); as form) {
+        <div class="adjust">
+          @if (restored()) {
+            <p role="status">
+              Restored your balance adjustment. Check the current balance before review.
+            </p>
+          }
+          <div class="field">
+            <label for="balance-delta">Points change</label>
+            <input
+              #points
+              id="balance-delta"
+              type="text"
+              class="control"
+              autocomplete="off"
+              placeholder="+2 or −1"
+              aria-describedby="balance-help balance-error"
+              [value]="form.points"
+              (input)="edit({ points: points.value, reason: form.reason })"
+            />
+            <p class="muted" id="balance-help">Enter a whole number to add or subtract.</p>
+          </div>
+          <div class="field">
+            <label for="balance-reason">Reason</label>
+            <textarea
+              #reason
+              id="balance-reason"
+              class="control"
+              rows="2"
+              maxlength="240"
+              autocomplete="off"
+              aria-describedby="reason-help balance-error"
+              [value]="form.reason"
+              (input)="edit({ points: form.points, reason: reason.value })"
+            ></textarea>
+            <p class="muted" id="reason-help">Visible to admins · {{ form.reason.length }} / 240</p>
+          </div>
+          <p id="balance-error" role="alert" class="error">{{ error() }}</p>
+          <div class="group between">
+            <button type="button" class="action" (click)="toggleAdjustment()">Cancel</button>
+            <button
+              type="button"
+              class="action primary"
+              [disabled]="outdated()"
+              (click)="adjust(form)"
+            >
+              Review change
+            </button>
+          </div>
+        </div>
+      }
+      <details>
+        <summary>Balance history · {{ history().length }}</summary>
+        @for (change of history(); track change.actorId + ':' + change.requestId) {
+          <div class="entry">
+            <div class="group between">
+              <strong
+                >{{ labels[change.kind].complete }}
+                @if (change.eventId) {
+                  · DPM-{{ change.eventId }}
+                }
+              </strong>
+              <span
+                >{{ change.before | signedPoints }} → {{ change.after | signedPoints }} ({{
+                  change.delta | signedPoints
+                }})</span
+              >
+            </div>
+            <p class="muted">
+              <time [attr.datetime]="change.occurredAt">{{ dateLabel(change.occurredAt) }}</time> ·
+              Account #{{ change.actorId }}
+              @if (change.kind === 'FULL_TIME') {
+                · {{ change.closed }} closed
+              }
+            </p>
+            @if (change.reason) {
+              <p class="reason">{{ change.reason }}</p>
+            }
+          </div>
+        } @empty {
+          <p class="muted">No administrative balance changes.</p>
+        }
+      </details>
+    </section>
+  }
+  @if (busy()) {
+    <p role="status" tabindex="-1" class="muted">{{ busy() }}</p>
+  }
+}

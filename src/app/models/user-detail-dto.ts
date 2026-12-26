@@ -3,8 +3,6 @@ export default interface UserDetailDto {
   addressRevision?: number;
   firstname: string;
   lastname: string;
-  points: number;
   revision?: number;
   role: string;
-  fullTime: boolean;
 }

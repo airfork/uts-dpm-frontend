@@ -61,7 +61,20 @@ export class UserService {
   }
 
   updateUser(dto: Partial<UserDetailDto>, id: string): Observable<void> {
-    return this.http.patch<void>(`${BASE_URL}/${id}`, dto).pipe(
+    // A complete account is structurally assignable to a partial profile.
+    // Never forward read-only properties to the profile endpoint.
+    const fields: (keyof UserDetailDto)[] = [
+      'email',
+      'addressRevision',
+      'firstname',
+      'lastname',
+      'role',
+      'revision',
+    ];
+    const patch = Object.fromEntries(
+      fields.filter((key) => dto[key] !== undefined).map((key) => [key, dto[key]])
+    );
+    return this.http.patch<void>(`${BASE_URL}/${id}`, patch).pipe(
       catchError((error: HttpErrorResponse) => {
         // The edit form provides persistent recovery guidance for an outdated email or role.
         if (error.status === 409) return throwError(() => error);

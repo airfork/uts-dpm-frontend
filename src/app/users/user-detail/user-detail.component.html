@@ -3,10 +3,7 @@
 }
 <main class="m3-workflow stack numbers" [hidden]="checkingScope()">
   <div>
-    <a class="action" routerLink="/users">
-      <i aria-hidden="true" class="pi pi-arrow-left"></i>
-      Back to Users
-    </a>
+    <a class="action" routerLink="/users">Back to Users</a>
   </div>
   @if (!authorized() || unavailable()) {
     <p class="notice" role="alert">
@@ -15,9 +12,11 @@
   } @else if (user(); as user) {
     <header>
       <h1>{{ user.firstname }} {{ user.lastname }}</h1>
-      <p class="muted">
-        {{ user.role }} · {{ user.fullTime ? 'Full-time' : 'Part-time' }} · {{ user.email }}
-      </p>
+      @if (!profileOutdated()) {
+        <p class="muted">
+          {{ user.role }} · {{ user.fullTime ? 'Full-time' : 'Part-time' }} · {{ user.email }}
+        </p>
+      }
     </header>
     <div role="tablist" aria-label="User profile" class="group">
       @for (tab of tabs; track tab.key) {
@@ -41,6 +40,23 @@
         </button>
       }
     </div>
+
+    <app-balance
+      #balance
+      [personId]="personId()"
+      [profile]="user"
+      [outdated]="profileOutdated()"
+      [info]="activeTabName() === 'info'"
+      [context]="balanceContext()"
+      (changed)="balanceChanged()"
+      (accessLost)="clearProfile()"
+    />
+    @if (profileOutdated() && !loadingProfile()) {
+      <div class="notice group" role="alert">
+        Saved profile details could not be refreshed.
+        <button type="button" class="action outline" (click)="checkProfile()">Retry profile</button>
+      </div>
+    }
 
     <section
       class="stack"
@@ -82,7 +98,9 @@
       </div>
       <app-user-form
         layout="edit"
-        [userInfo]="{ user, id: userId() }"
+        [rechecking]="profileOutdated()"
+        [userInfo]="{ user, id: userId(), reviewDraft: reviewDraft() }"
+        (checkProfile)="checkProfile()"
         (accessLost)="clearProfile()"
         (profileSaved)="profileSaved($event)"
       />
@@ -95,7 +113,13 @@
       [hidden]="activeTabName() !== 'dpms'"
     >
       @if (activeTabName() === 'dpms') {
-        <app-staff-history [personId]="personId()" (accessLost)="clearProfile()" />
+        <app-staff-history
+          [personId]="personId()"
+          [refreshVersion]="historyVersion()"
+          [receiptOpen]="balance.receiptOpen() || profileOutdated()"
+          (reverseApproval)="balance.reverse($event)"
+          (accessLost)="clearProfile()"
+        />
       }
     </section>
 

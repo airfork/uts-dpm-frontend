@@ -198,7 +198,7 @@ describe('UserService', () => {
   });
 
   describe('updateUser', () => {
-    it('should send PATCH request with user data', () => {
+    it('only sends profile fields in PATCH even when given a complete account', () => {
       const userId = '1';
       const dto = {
         email: 'john@example.com',
@@ -215,7 +215,14 @@ describe('UserService', () => {
 
       const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
       expect(req.request.method).toBe('PATCH');
-      expect(req.request.body).toEqual(dto);
+      expect(req.request.body).toEqual({
+        email: dto.email,
+        addressRevision: 0,
+        firstname: 'John',
+        lastname: 'Updated',
+        role: 'Manager',
+        revision: 4,
+      });
       req.flush(null);
     });
 

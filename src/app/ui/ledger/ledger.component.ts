@@ -92,7 +92,8 @@ export class LedgerComponent {
   readonly selectedId = input<string | null>(null);
   readonly selectedIdChange = output<string | null>();
   readonly detailActions = input<TemplateRef<unknown> | null>(null);
-  // Used only when mounting a fresh ledger after the parent rechecks access.
+  // Let the parent keep focus in a receipt across refreshes and responsive reflow.
+  readonly deferFocus = input(false);
   readonly restoreId = input<string | null>(null);
   readonly positionChange = output<string | null>();
   readonly emptyMessage = input('No records.');
@@ -155,6 +156,10 @@ export class LedgerComponent {
       }
       this.size();
       untracked(() => {
+        if (this.deferFocus()) {
+          if (selected !== null && !missing) this.anchor.set(selected);
+          return;
+        }
         if (missing) this.back()?.nativeElement.focus();
         else if (selected !== null) {
           this.anchor.set(selected);

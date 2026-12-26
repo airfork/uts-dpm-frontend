@@ -1,8 +1,10 @@
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import { BalanceService } from '../../services/balance.service';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
@@ -44,6 +46,10 @@ describe('UserDetailComponent account access', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: BalanceService,
+          useValue: { state: () => of({ outstanding: [], changes: [] }) },
+        },
         {
           provide: AuthService,
           useValue: {
@@ -93,12 +99,12 @@ describe('UserDetailComponent account access', () => {
     const role = host.querySelector<HTMLSelectElement>('#role-select')!;
     role.value = 'Manager';
     role.dispatchEvent(new Event('change'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
     expect(patch.request.body).toEqual({ role: 'Manager', revision: 6 });
     patch.flush(null, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
-    expect(host.querySelector('form [role=alert]')?.textContent).toContain('role');
+    expect(host.querySelector('app-user-form [role=alert]')?.textContent).toContain('role');
     expect(button('Update').disabled).toBeTrue();
   });
 
@@ -193,7 +199,7 @@ describe('UserDetailComponent account access', () => {
     const role = host.querySelector<HTMLSelectElement>('#role-select')!;
     role.value = 'Admin';
     role.dispatchEvent(new Event('change'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     const patch = http.expectOne({ method: 'PATCH', url: users + '/7' });
     expect(patch.request.body).toEqual({ role: 'Admin', revision: 11 });
     patch.flush(null);
@@ -335,7 +341,7 @@ describe('UserDetailComponent account access', () => {
     const email = host.querySelector<HTMLInputElement>('#userEmail')!;
     email.value = changed.email;
     email.dispatchEvent(new Event('input'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     http.expectOne({ method: 'PATCH', url: users + '/12' }).flush(null);
     http.expectOne(users + '/12').flush(changed);
     fixture.detectChanges();
@@ -373,7 +379,7 @@ describe('UserDetailComponent account access', () => {
     const email = host.querySelector<HTMLInputElement>('#userEmail')!;
     email.value = changed.email;
     email.dispatchEvent(new Event('input'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     button('Resend setup link').click();
     http.expectNone({ method: 'GET', url: users + '/12' });
     email.value = 'draft@example.org';
@@ -410,12 +416,14 @@ describe('UserDetailComponent account access', () => {
     button('Cancel').click();
     queryParamMap.next(convertToParamMap({ tab: 'info' }));
     fixture.detectChanges();
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
     expect(patch.request.body).toEqual({ email: 'draft@example.org', addressRevision: 2 });
     patch.flush(null, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
-    expect(host.querySelector('form [role=alert]')?.textContent).toContain('Refresh the page');
+    expect(host.querySelector('app-user-form [role=alert]')?.textContent).toContain(
+      'saved email changed'
+    );
     expect(email.value).toBe('draft@example.org');
     expect(button('Update').disabled).toBeTrue();
   });
@@ -424,13 +432,13 @@ describe('UserDetailComponent account access', () => {
     const email = host.querySelector<HTMLInputElement>('#userEmail')!;
     email.value = changed.email;
     email.dispatchEvent(new Event('input'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     http.expectOne({ method: 'PATCH', url: users + '/12' }).flush(null);
     http.expectOne(users + '/12').flush(changed);
     fixture.detectChanges();
     email.value = 'second@example.org';
     email.dispatchEvent(new Event('input'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
     expect(patch.request.body).toEqual({ email: 'second@example.org', addressRevision: 3 });
     patch.flush(null, { status: 422, statusText: 'Unprocessable Entity' });
@@ -443,7 +451,7 @@ describe('UserDetailComponent account access', () => {
     const email = host.querySelector<HTMLInputElement>('#userEmail')!;
     email.value = 'updated-admin@example.org';
     email.dispatchEvent(new Event('input'));
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
     http.expectOne({ method: 'PATCH', url: users + '/77' }).flush(null);
     http
       .expectOne(users + '/77')
@@ -453,24 +461,154 @@ describe('UserDetailComponent account access', () => {
     expect(host.textContent).not.toContain('Delete User');
   });
 
-  it('does not restore a pre-conversion point balance when saving a name typed during conversion', () => {
-    params.next({ id: '25' });
-    http.expectOne(users + '/25').flush({ ...profile, points: 40 });
+  function balance() {
+    return fixture.debugElement.query(By.css('app-balance'));
+  }
+
+  it('keeps one balance controller mounted through navigation and clears the profile on access loss', () => {
+    const controller = balance();
+    expect(controller).toBeTruthy();
+    queryParamMap.next(convertToParamMap({ tab: 'info' }));
     fixture.detectChanges();
-    host.querySelector<HTMLInputElement>('#fullTimeCheckBox')!.click();
-    const form = host.querySelector('form')!;
-    form.dispatchEvent(new Event('submit'));
+    expect(balance().componentInstance).toBe(controller.componentInstance);
+    queryParamMap.next(convertToParamMap({ dpm: '30' }));
+    fixture.detectChanges();
+    expect(balance().componentInstance).toBe(controller.componentInstance);
+    const reverse = spyOn(controller.componentInstance, 'reverse');
+    const input = {
+      kind: 'REVERSE',
+      recipientId: 12,
+      accountRevision: 6,
+      eventId: 30,
+      eventRevision: 2,
+    };
+    fixture.debugElement
+      .query(By.css('app-staff-history'))
+      .triggerEventHandler('reverseApproval', input);
+    expect(reverse).toHaveBeenCalledOnceWith(input);
+    const current = http.expectOne(environment.baseUrl + '/roster/12/history');
+    controller.triggerEventHandler('changed');
+    fixture.detectChanges();
+    expect(current.cancelled).toBeTrue();
+    const reload = http.expectOne(environment.baseUrl + '/roster/12/history');
+    const profileRead = http.expectOne(users + '/12');
+    controller.triggerEventHandler('accessLost');
+    fixture.detectChanges();
+    expect(profileRead.cancelled).toBeTrue();
+    expect(reload.cancelled).toBeTrue();
+    expect(balance()).toBeNull();
+    expect(host.textContent).not.toContain(profile.email);
+  });
+
+  it('keeps a name draft through conversion without restoring balances or employment', () => {
+    queryParamMap.next(convertToParamMap({ tab: 'info' }));
+    fixture.detectChanges();
     const name = host.querySelector<HTMLInputElement>('#firstname')!;
     name.value = 'Joseph';
     name.dispatchEvent(new Event('input'));
-    http.expectOne({ method: 'PATCH', url: users + '/25' }).flush(null);
-    http.expectOne(users + '/25').flush({ ...profile, fullTime: true, points: 0 });
+    balance().triggerEventHandler('changed');
+    http.expectOne(users + '/12').flush({ ...changed, fullTime: true, points: 0, revision: 7 });
     fixture.detectChanges();
     expect(name.value).toBe('Joseph');
-    expect(host.querySelector<HTMLInputElement>('#points')!.value).toBe('0');
-    form.dispatchEvent(new Event('submit'));
-    const patch = http.expectOne({ method: 'PATCH', url: users + '/25' });
+    expect(host.querySelector('header')?.textContent).toContain('Full-time');
+    host.querySelector('app-user-form form')!.dispatchEvent(new Event('submit'));
+    const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
     expect(patch.request.body).toEqual({ firstname: 'Joseph' });
     patch.flush(null, { status: 422, statusText: 'Unprocessable Entity' });
+  });
+
+  it('retains an ineligible role draft without allowing a transfer bypass after review', () => {
+    queryParamMap.next(convertToParamMap({ tab: 'info' }));
+    fixture.detectChanges();
+    const role = host.querySelector<HTMLSelectElement>('#role-select')!;
+    role.value = 'Supervisor';
+    role.dispatchEvent(new Event('change'));
+    balance().triggerEventHandler('changed');
+    http
+      .expectOne(users + '/12')
+      .flush({ ...profile, role: 'Manager', revision: 7, reportCount: 2 });
+    fixture.detectChanges();
+    button('Keep my edits').click();
+    fixture.detectChanges();
+    expect(role.value).toBe('Supervisor');
+    expect(host.querySelector('app-user-form [role=alert]')?.textContent).toContain(
+      'Reassign drivers'
+    );
+    expect(button('Update').disabled).toBeTrue();
+    params.next({ id: '54' });
+    http.expectOne(users + '/54').flush({ ...profile, email: 'next@example.org' });
+    fixture.detectChanges();
+    expect(role.value).toBe('Driver');
+    expect(host.querySelector('app-user-form [role=alert]')).toBeNull();
+  });
+
+  it('blocks stale role saves even while the refreshed profile is unavailable', () => {
+    queryParamMap.next(convertToParamMap({ tab: 'info' }));
+    fixture.detectChanges();
+    const role = host.querySelector<HTMLSelectElement>('#role-select')!;
+    role.value = 'Manager';
+    role.dispatchEvent(new Event('change'));
+    const form = host.querySelector('app-user-form form')!;
+    balance().triggerEventHandler('changed');
+    fixture.detectChanges();
+    expect(button('Update').disabled).toBeTrue();
+    http.expectOne(users + '/12').flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(host.querySelector('header')?.textContent).not.toMatch(/(Part|Full)-time/);
+    expect(host.querySelector('#change-employment')).toBeNull();
+    form.dispatchEvent(new Event('submit'));
+    http.expectNone({ method: 'PATCH', url: users + '/12' });
+    button('Retry profile').click();
+    http.expectOne(users + '/12').flush({ ...profile, points: 4, revision: 7 });
+    fixture.detectChanges();
+    expect(role.value).toBe('Manager');
+    expect(form.textContent).toContain('+4 pts');
+    expect(button('Update').disabled).toBeTrue();
+    button('Keep my edits').click();
+    form.dispatchEvent(new Event('submit'));
+    const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
+    expect(patch.request.body).toEqual({ role: 'Manager', revision: 7 });
+    patch.flush(null, { status: 409, statusText: 'Conflict' });
+  });
+
+  it('requires explicit review before applying a role and email draft to a new balance revision', () => {
+    queryParamMap.next(convertToParamMap({ tab: 'info' }));
+    fixture.detectChanges();
+    const role = host.querySelector<HTMLSelectElement>('#role-select')!;
+    role.value = 'Manager';
+    role.dispatchEvent(new Event('change'));
+    const email = host.querySelector<HTMLInputElement>('#userEmail')!;
+    email.value = 'draft@example.org';
+    email.dispatchEvent(new Event('input'));
+    const form = host.querySelector('app-user-form form')!;
+    balance().triggerEventHandler('changed');
+    http.expectOne(users + '/12').flush({ ...changed, role: 'Analyst', revision: 7 });
+    fixture.detectChanges();
+    expect(role.value).toBe('Manager');
+    expect(email.value).toBe('draft@example.org');
+    expect(form.textContent).toContain(changed.email);
+    expect(form.textContent).toContain('Analyst');
+    form.dispatchEvent(new Event('submit'));
+    http.expectNone({ method: 'PATCH', url: users + '/12' });
+    button('Keep my edits').click();
+    form.dispatchEvent(new Event('submit'));
+    const patch = http.expectOne({ method: 'PATCH', url: users + '/12' });
+    expect(patch.request.body).toEqual({
+      role: 'Manager',
+      revision: 7,
+      email: 'draft@example.org',
+      addressRevision: 3,
+    });
+    patch.flush(null, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    button('Check saved profile').click();
+    http.expectOne(users + '/12').flush({ ...changed, role: 'Supervisor', revision: 8 });
+    fixture.detectChanges();
+    expect(button('Update').disabled).toBeTrue();
+    expect(form.textContent).toContain('Supervisor');
+    button('Reset').click();
+    fixture.detectChanges();
+    expect(role.value).toBe('Supervisor');
+    expect(email.value).toBe(changed.email);
   });
 });

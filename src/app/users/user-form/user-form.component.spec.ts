@@ -369,8 +369,9 @@ describe('UserFormComponent', () => {
       expect(component.userFormGroup.get('email')?.value).toBe('john@example.com');
       expect(component.userFormGroup.get('firstname')?.value).toBe('John');
       expect(component.userFormGroup.get('lastname')?.value).toBe('Doe');
-      expect(component.userFormGroup.get('points')?.value).toBe(50);
-      expect(component.userFormGroup.get('fullTime')?.value).toBe(true);
+      expect(component.userFormGroup.get('points')).toBeNull();
+      expect(component.userFormGroup.get('fullTime')).toBeNull();
+      expect(fixture.nativeElement.querySelector('#points,#fullTimeCheckBox')).toBeNull();
     });
 
     it('should log error if userInfo is not provided', () => {
@@ -444,32 +445,19 @@ describe('UserFormComponent', () => {
         expect(userServiceSpy.updateUser).toHaveBeenCalledWith({ firstname: 'Updated' }, '1');
       });
 
-      it('includes intentional email changes, zero points and false values', () => {
-        component.userFormGroup.patchValue({
-          email: 'new@example.com',
-          fullTime: false,
-          points: 0,
-        });
+      it('includes only the edited profile fields and matching revisions', () => {
+        component.userFormGroup.patchValue({ email: 'new@example.com', role: 'Manager' });
         component.onSubmit();
-
         expect(userServiceSpy.updateUser).toHaveBeenCalledWith(
           {
             firstname: 'Updated',
             email: 'new@example.com',
             addressRevision: 0,
-            fullTime: false,
-            points: 0,
+            role: 'Manager',
+            revision: 4,
           },
           '1'
         );
-      });
-
-      it('does not patch a point value retyped as text without changing its value', () => {
-        const points = fixture.nativeElement.querySelector('#points');
-        points.value = '50';
-        points.dispatchEvent(new Event('input'));
-        component.onSubmit();
-        expect(userServiceSpy.updateUser).toHaveBeenCalledWith({ firstname: 'Updated' }, '1');
       });
 
       it('retains the draft and shows no success when the server rejects an email', () => {
@@ -600,37 +588,6 @@ describe('UserFormComponent', () => {
         expect(component.getLastnameValidationMessages()).toBe('Last name is required');
       });
     });
-
-    describe('getPointsValidationMessages', () => {
-      beforeEach(() => {
-        // For edit layout, points has validators
-        const editFixture = TestBed.createComponent(UserFormComponent);
-        const editComponent = editFixture.componentInstance;
-        editComponent.layout = 'edit';
-        editComponent.userInfo = { user: mockUserDetail, id: '1' };
-        editFixture.detectChanges();
-        component = editComponent;
-        fixture = editFixture;
-      });
-
-      it('should return empty string when valid', () => {
-        component.points?.setValue(50);
-        expect(component.getPointsValidationMessages()).toBe('');
-      });
-
-      it('should return required message when empty', () => {
-        component.points?.setValue(null);
-        component.points?.markAsTouched();
-        expect(component.getPointsValidationMessages()).toBe('Points is required');
-      });
-
-      it('should return pattern message for invalid number', () => {
-        // Set an invalid value by bypassing type checking
-        component.points?.setValue('abc' as unknown as number);
-        component.points?.markAsTouched();
-        expect(component.getPointsValidationMessages()).toBe('Points must be a valid number');
-      });
-    });
   });
 
   describe('hasErrors', () => {
@@ -680,10 +637,6 @@ describe('UserFormComponent', () => {
 
     it('should return lastname control', () => {
       expect(component.lastname).toBe(component.userFormGroup.get('lastname'));
-    });
-
-    it('should return points control', () => {
-      expect(component.points).toBe(component.userFormGroup.get('points'));
     });
   });
 });

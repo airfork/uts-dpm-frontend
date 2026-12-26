@@ -279,7 +279,7 @@ describe('AuthService and authenticated requests', () => {
 
   it('discards private roster context when the same account changes scope', () => {
     login({ ...account, role: 'ADMIN' });
-    for (const task of ['directory', 'staffHistory', 'transfer'] as const) {
+    for (const task of ['directory', 'staffHistory', 'transfer', 'balance'] as const) {
       auth.rememberTask(task, 2, { search: 'private' }, false);
       expect(auth.taskState(task)).toEqual({ search: 'private' });
     }
@@ -288,8 +288,10 @@ describe('AuthService and authenticated requests', () => {
     expect(auth.taskState('directory')).toBeUndefined();
     expect(auth.taskState('staffHistory')).toBeUndefined();
     expect(auth.taskState('transfer')).toBeUndefined();
+    expect(auth.taskState('balance')).toBeUndefined();
     login({ ...account, role: 'ADMIN' });
     expect(auth.taskState('transfer')).toBeUndefined();
+    expect(auth.taskState('balance')).toBeUndefined();
   });
 
   it('warns about edits, rejects stale writers and forgets revoked work', () => {

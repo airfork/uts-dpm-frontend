@@ -48,23 +48,7 @@
         <span class="error" role="alert" id="lastname-error">{{ error }}</span>
       }
     </div>
-    @if (layout === 'edit') {
-      <div class="field">
-        <label for="points">Points</label>
-        <input
-          id="points"
-          class="control"
-          autocomplete="off"
-          formControlName="points"
-          required
-          [attr.aria-invalid]="hasErrors(points)"
-          [attr.aria-describedby]="hasErrors(points) ? 'points-error' : null"
-        />
-        @if (getPointsValidationMessages(); as error) {
-          <span class="error" role="alert" id="points-error">{{ error }}</span>
-        }
-      </div>
-    } @else {
+    @if (layout === 'create') {
       <app-identity-lookup
         inputId="manager-select"
         label="Manager"
@@ -80,20 +64,37 @@
         class="control"
         formControlName="role"
         required
-        [attr.aria-describedby]="userFormGroup.controls.role.disabled ? 'self-role' : null"
+        [attr.aria-describedby]="
+          userFormGroup.controls.role.disabled
+            ? 'self-role'
+            : roleUnavailable()
+              ? 'role-unavailable'
+              : null
+        "
       >
+        @if (roleUnavailable()) {
+          <option disabled [value]="userFormGroup.controls.role.value">
+            {{ userFormGroup.controls.role.value }} (unavailable)
+          </option>
+        }
         @for (role of roles(); track role) {
           <option [value]="role">{{ role }}</option>
         }
       </select>
       @if (userFormGroup.controls.role.disabled) {
         <small id="self-role">You cannot change your own role.</small>
+      } @else if (roleUnavailable()) {
+        <small id="role-unavailable" role="alert" class="error"
+          >Choose an available role. To end review rights, use Reassign drivers.</small
+        >
       }
     </div>
-    <label class="employment" for="fullTimeCheckBox">
-      <input id="fullTimeCheckBox" type="checkbox" formControlName="fullTime" />
-      Full-time employee
-    </label>
+    @if (layout === 'create') {
+      <label class="employment" for="fullTimeCheckBox">
+        <input id="fullTimeCheckBox" type="checkbox" formControlName="fullTime" />
+        Full-time employee
+      </label>
+    }
   </div>
   @if (layout === 'create') {
     @if (managerRejected() && !userFormGroup.controls.managerId.value) {
@@ -106,8 +107,28 @@
       receive DPM emails without setting a password.
     </p>
   }
+  @if (reviewChanges() && !rechecking) {
+    <div class="notice stack">
+      @if (userInfo?.user; as saved) {
+        <p role="alert">
+          Review the saved profile before updating. {{ saved.firstname }} {{ saved.lastname }} ·
+          {{ saved.role }} · {{ saved.email }} · {{ saved.fullTime ? 'Full-time' : 'Part-time' }} ·
+          {{ saved.points | signedPoints }}
+        </p>
+      }
+      <p>Keep your edits to apply them to this profile, or reset to use the saved values.</p>
+      <div class="group">
+        <button type="button" class="action outline" (click)="keepEdits()">Keep my edits</button>
+      </div>
+    </div>
+  }
   @if (conflict()) {
     <p id="profile-conflict" role="alert" class="error">{{ conflict() }}</p>
+    <div class="group">
+      <button type="button" class="action outline" (click)="checkProfile.emit()">
+        Check saved profile
+      </button>
+    </div>
   }
   <div class="group">
     <app-button
@@ -123,7 +144,7 @@
         type="button"
         variant="ghost"
         [uts]="true"
-        [disabled]="!hasFormChanged() || waiting()"
+        [disabled]="(!hasFormChanged() && !reviewChanges() && !conflict()) || waiting()"
         (click)="resetForm()"
       >
         Reset

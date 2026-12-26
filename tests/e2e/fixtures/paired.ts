@@ -29,7 +29,7 @@ export async function facts(): Promise<{ events: number; effects: number; accept
 
 export async function control(command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'drain') {
   const state = await socket(command);
-  expect(state).toMatchObject({ schema: 4, fixture: 4 });
+  expect(state).toMatchObject({ schema: 5, fixture: 5 });
   return state;
 }
 

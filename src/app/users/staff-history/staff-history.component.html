@@ -76,16 +76,32 @@
           [recheckPages]="true"
           (pageRequest)="requestPage($event)"
           [emptyMessage]="current.rows.length ? 'No matches.' : 'No DPMs.'"
-          [detailActions]="pending() ? review : null"
+          [deferFocus]="receiptOpen() || retainFocus()"
+          [detailActions]="pending() || reversal() ? review : null"
           backLabel="Back to DPM history"
         />
         <ng-template #review>
-          <a
-            class="action outline review"
-            routerLink="/approvals"
-            [queryParams]="{ dpm: selected() }"
-            >Review in Approvals</a
-          >
+          @if (reversal(); as command) {
+            <button
+              type="button"
+              class="action outline review"
+              (click)="reverseApproval.emit(command)"
+              (keydown)="
+                $event.repeat &&
+                  ($event.key === 'Enter' || $event.key === ' ') &&
+                  $event.preventDefault()
+              "
+            >
+              Reverse approval
+            </button>
+          } @else if (pending()) {
+            <a
+              class="action outline review"
+              routerLink="/approvals"
+              [queryParams]="{ dpm: selected() }"
+              >Review in Approvals</a
+            >
+          }
         </ng-template>
       } @else if (failure() === 'error') {
         <app-notice message="We couldn’t load this DPM history." [failure]="true">

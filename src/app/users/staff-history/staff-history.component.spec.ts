@@ -172,6 +172,72 @@ describe('Staff DPM history', () => {
     expect(root.querySelector('a[href^="/approvals"]')).toBeNull();
   });
 
+  it('pins an approved legacy amount and both zero revisions for an admin reversal', () => {
+    identity.update((u) => ({ ...u, role: 'ADMIN' }));
+    mount({ tab: 'dpms', dpm: '42' }, 7);
+    const review = jasmine.createSpy();
+    fixture.componentInstance.reverseApproval.subscribe(review);
+    answer([{ ...row, status: 'Approved', revision: 0, points: 120 }]);
+    click('Reverse approval');
+    expect(review).toHaveBeenCalledOnceWith({
+      kind: 'REVERSE',
+      recipientId: 7,
+      accountRevision: 0,
+      eventId: 42,
+      eventRevision: 0,
+    });
+    input().focus();
+    fixture.componentRef.setInput('receiptOpen', true);
+    fixture.detectChanges();
+    compact.next({ matches: true });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(input());
+    expect(root.textContent).not.toContain('Reverse approval');
+    fixture.componentRef.setInput('refreshVersion', 1);
+    fixture.detectChanges();
+    answer([{ ...row, status: 'Reversed', revision: 1, points: 120 }]);
+    expect(root.textContent).toContain('Reversed');
+    expect(root.textContent).not.toContain('Reverse approval');
+  });
+
+  it('keeps approved records read-only for managers', () => {
+    mount({ dpm: '42' });
+    answer([{ ...row, status: 'Approved', points: 0 }]);
+    expect(root.textContent).not.toContain('Reverse approval');
+  });
+
+  it('labels conversion without attributing a legacy closure to an admin', () => {
+    mount({ dpm: '42' });
+    answer([
+      { ...row, status: 'Closed', closure: { actorId: 3, occurredAt: '2026-12-25T17:00:00Z' } },
+    ]);
+    expect(root.textContent).toContain('Full-time conversion');
+    expect(root.textContent).toContain('Account 3');
+    click('Refresh history');
+    answer([{ ...row, status: 'Closed' }]);
+    expect(root.textContent).not.toContain('Full-time conversion');
+  });
+
+  it('keeps the approved filter when the selected DPM was just reversed', () => {
+    identity.update((u) => ({ ...u, role: 'ADMIN' }));
+    saved = { personId: 7, search: '', status: 'Approved', anchor: '42', desktopSize: 10 };
+    mount({ dpm: '42' }, 7);
+    const other = { ...row, id: 40, revision: 1, status: 'Approved' };
+    answer([{ ...other, id: 42 }, other]);
+    fixture.componentRef.setInput('refreshVersion', 1);
+    fixture.detectChanges();
+    answer([{ ...row, status: 'Reversed' }, other]);
+    expect(navigate).toHaveBeenCalledWith(['/users', 7], {
+      queryParams: { tab: 'dpms', dpm: null },
+      replaceUrl: true,
+    });
+    query.next(convertToParamMap({ tab: 'dpms' }));
+    fixture.detectChanges();
+    answer([{ ...row, status: 'Reversed' }, other]);
+    expect(root.querySelector<HTMLSelectElement>('#history-status')!.value).toBe('Approved');
+    expect(record().textContent).toContain('DPM-40');
+  });
+
   it('shows the admin link only for an expanded pending record, preserving the DPMs tab', () => {
     identity.update((u) => ({ ...u, role: 'ADMIN' }));
     params.next({ id: '9' });

@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { BalanceInput } from '../../models/balance';
 import { StaffEvent, StaffHistory } from '../../models/roster';
 import { AuthService } from '../../services/auth.service';
 import { RosterService } from '../../services/roster.service';
@@ -63,6 +64,16 @@ function record(row: StaffEvent): LedgerRecord {
     { label: 'Source', value: row.source || 'Unavailable' },
     { label: 'Reference', value: 'DPM-' + row.id },
   ];
+  if (row.closure) {
+    facts.push({
+      label: 'Administrative closure',
+      value: [
+        'Full-time conversion',
+        'Account ' + row.closure.actorId,
+        date(row.closure.occurredAt),
+      ].join(' · '),
+    });
+  }
   row.decisions.forEach((decision, i) => {
     facts.push({
       label: 'Decision ' + (i + 1),
@@ -126,6 +137,10 @@ function record(row: StaffEvent): LedgerRecord {
 export class StaffHistoryComponent {
   readonly personId = input<number>();
   readonly accessLost = output<void>();
+  readonly refreshVersion = input(0);
+  readonly receiptOpen = input(false);
+  readonly reverseApproval = output<BalanceInput>();
+  protected readonly retainFocus = signal(false);
   private readonly injector = inject(Injector);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -193,13 +208,45 @@ export class StaffHistoryComponent {
         (row) => String(row.id) === this.selected() && row.status === 'Pending'
       )
   );
+  protected readonly reversal = computed<BalanceInput | null>(() => {
+    const history = this.history();
+    if (!this.admin || !history || !this.active() || this.receiptOpen()) return null;
+    const row = history.rows.find((item) => String(item.id) === this.selected());
+    const accountRevision = history.person.revision;
+    if (
+      !row ||
+      row.status !== 'Approved' ||
+      !Number.isInteger(row.points) ||
+      !Number.isInteger(history.person.points) ||
+      accountRevision === undefined ||
+      row.revision === undefined ||
+      !Number.isSafeInteger(row.revision)
+    )
+      return null;
+    return {
+      kind: 'REVERSE',
+      recipientId: history.person.id,
+      accountRevision,
+      eventId: row.id,
+      eventRevision: row.revision,
+    };
+  });
+
   private readonly revision = signal(0);
 
   constructor() {
+    let previousVersion = this.refreshVersion();
+    let returningToList = false;
     effect((onCleanup) => {
       const id = this.id();
       const selected = this.selected();
       this.revision();
+      const version = this.refreshVersion();
+      const correcting = this.admin && version !== previousVersion;
+      previousVersion = version;
+      const previousRows = correcting ? untracked(this.records) : [];
+      this.retainFocus.set(correcting || returningToList);
+      returningToList = false;
       this.history.set(null);
       this.failure.set(null);
       if (!this.active() || this.dismissing()) return;
@@ -224,6 +271,18 @@ export class StaffHistoryComponent {
             return;
           }
           const target = result.rows.find((row) => String(row.id) === selected);
+          // Keep an active filter if a correction removes this row from it.
+          // The receipt retains focus until the admin acknowledges it.
+          if (correcting && target && !this.matches(target)) {
+            const position = previousRows.findIndex((row) => row.id === selected);
+            const matches = result.rows.filter((row) => this.matches(row));
+            const survivor = matches[Math.min(Math.max(0, position), matches.length - 1)];
+            this.anchor.set(survivor ? String(survivor.id) : null);
+            this.scroll.set(undefined);
+            returningToList = true;
+            this.reloadList();
+            return;
+          }
           if (target) {
             // An explicit bookmark takes priority over a filter from an earlier visit.
             if (!this.matches(target)) {

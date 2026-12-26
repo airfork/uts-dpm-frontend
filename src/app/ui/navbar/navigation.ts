@@ -2,7 +2,15 @@ import { Roles } from '../../auth/roles.types';
 
 // The same role sets control visible destinations and route guards.
 export const access: Record<
-  'entry' | 'review' | 'exports' | 'admin' | 'drivers' | 'directory' | 'staffHistory' | 'transfer',
+  | 'entry'
+  | 'review'
+  | 'exports'
+  | 'admin'
+  | 'drivers'
+  | 'directory'
+  | 'staffHistory'
+  | 'transfer'
+  | 'balance',
   Roles[]
 > = {
   entry: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
@@ -12,5 +20,6 @@ export const access: Record<
   directory: ['ADMIN', 'MANAGER'],
   staffHistory: ['ADMIN', 'MANAGER'],
   transfer: ['ADMIN'],
+  balance: ['ADMIN'],
   admin: ['ADMIN'],
 };

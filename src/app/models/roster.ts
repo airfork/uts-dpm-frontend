@@ -18,6 +18,8 @@ export interface Roster {
 }
 
 export interface StaffEvent {
+  revision?: number;
+  closure?: { actorId: number; occurredAt: string };
   id: number;
   date: string;
   createdAt: string;

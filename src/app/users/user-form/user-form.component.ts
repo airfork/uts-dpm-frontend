@@ -32,6 +32,7 @@ import {
   IdentityLookupComponent,
   LookupOption,
 } from '../../ui/autocomplete/identity-lookup.component';
+import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
 import { ButtonComponent } from '../../ui/button/button.component';
 
 export function isReviewer(role: string) {
@@ -42,18 +43,18 @@ function requiredName(control: AbstractControl<string | null>) {
   return control.value?.trim() ? null : { required: true };
 }
 
-const POINTS_VALIDATORS = [Validators.required, Validators.pattern(/-?\d+/)];
-
 @Component({
   selector: 'app-user-form',
   templateUrl: './user-form.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './user-form.component.css',
-  imports: [IdentityLookupComponent, ReactiveFormsModule, ButtonComponent],
+  imports: [IdentityLookupComponent, ReactiveFormsModule, ButtonComponent, SignedPointsPipe],
 })
 export class UserFormComponent implements OnInit, OnChanges {
   private readonly destroyRef = inject(DestroyRef);
   readonly profileSaved = output<string>();
+  readonly checkProfile = output<void>();
+  readonly reviewChanges = signal(false);
   private userService = inject(UserService);
   private authService = inject(AuthService);
   private notificationService = inject(NotificationService);
@@ -72,7 +73,8 @@ export class UserFormComponent implements OnInit, OnChanges {
       }));
   }
   managerOptions: LookupOption[] = [];
-  @Input() userInfo?: { user: GetUserDetailDto; id: string };
+  @Input() rechecking = false;
+  @Input() userInfo?: { user: GetUserDetailDto; id: string; reviewDraft?: boolean };
   user = signal<GetUserDetailDto | null>(null);
   userId = signal<string | null>(null);
   waiting = signal(false);
@@ -82,23 +84,46 @@ export class UserFormComponent implements OnInit, OnChanges {
   // Store original values for change detection
   private originalValues: Record<string, unknown> | null = null;
 
-  userFormGroup = new FormGroup({
+  private readonly profileControls = {
     email: new FormControl('', [Validators.required, Validators.email]),
     firstname: new FormControl('', requiredName),
     lastname: new FormControl('', requiredName),
-    points: new FormControl(0, POINTS_VALIDATORS),
     managerId: new FormControl<number | null>(null, Validators.required),
     role: new FormControl(''),
-    fullTime: new FormControl(false, { nonNullable: true }),
-  });
+  };
+  readonly userFormGroup = new FormGroup<
+    typeof this.profileControls & {
+      fullTime?: FormControl<boolean>;
+    }
+  >(this.profileControls);
 
   ngOnChanges(changes: SimpleChanges) {
     const info = changes['userInfo'];
-    // An in-progress draft belongs to its original email and revision, even when
-    // an access-link review refreshes the account in the parent component.
-    if (info && !info.firstChange && this.layout === 'edit' && this.userInfo) {
-      if (this.userId() !== this.userInfo.id || !this.hasFormChanged()) this.initEditLayout();
+    if (!info || info.firstChange || this.layout !== 'edit' || !this.userInfo) return;
+    if (this.userId() !== this.userInfo.id || !this.hasFormChanged()) {
+      this.initEditLayout();
+      return;
     }
+    // Reviewing an access link must leave the draft and its original revisions alone.
+    if (!this.userInfo.reviewDraft || this.waiting()) return;
+    const saved = this.userInfo.user;
+    const baseline = this.user();
+    if (
+      this.conflict() ||
+      (this.hasFieldChanged('role') && baseline?.revision !== saved.revision) ||
+      (this.hasFieldChanged('email') && baseline?.addressRevision !== saved.addressRevision)
+    ) {
+      this.conflict.set('');
+      this.reviewChanges.set(true);
+    } else {
+      this.keepEdits();
+    }
+  }
+
+  keepEdits() {
+    const draft = this.changedProfileFields();
+    this.initEditLayout();
+    this.userFormGroup.patchValue(draft);
   }
 
   ngOnInit() {
@@ -118,14 +143,20 @@ export class UserFormComponent implements OnInit, OnChanges {
     }
   }
 
+  roleUnavailable() {
+    const role = this.userFormGroup.controls.role;
+    return role.enabled && !this.roles().includes(role.value ?? '');
+  }
+
   isButtonDisabled(): boolean {
     if (this.layout === 'edit') {
-      const role = this.userFormGroup.controls.role;
       return (
         !!this.conflict() ||
+        this.reviewChanges() ||
+        (this.rechecking && (this.hasFieldChanged('role') || this.hasFieldChanged('email'))) ||
         !this.userFormGroup.valid ||
         !this.hasFormChanged() ||
-        (role.enabled && !this.roles().includes(role.value ?? ''))
+        this.roleUnavailable()
       );
     }
 
@@ -145,19 +176,11 @@ export class UserFormComponent implements OnInit, OnChanges {
   hasFieldChanged(controlName: string, baseline = this.originalValues): boolean {
     if (!baseline || this.layout !== 'edit') return false;
     const currentValue = this.userFormGroup.get(controlName)?.value;
-    // The text input returns a string even when the original balance was numeric.
-    if (controlName === 'points' && /^-?\d+$/.test(currentValue)) {
-      return Number(baseline[controlName]) !== Number(currentValue);
-    }
     return baseline[controlName] !== currentValue;
   }
 
   resetForm(): void {
-    if (this.layout === 'edit' && this.originalValues) {
-      this.userFormGroup.reset(this.originalValues);
-      this.userFormGroup.markAsPristine();
-      this.userFormGroup.markAsUntouched();
-    }
+    if (this.layout === 'edit' && this.userInfo) this.initEditLayout();
   }
 
   getEmailValidationMessages(): string {
@@ -194,20 +217,6 @@ export class UserFormComponent implements OnInit, OnChanges {
     return '';
   }
 
-  getPointsValidationMessages(): string {
-    if (!this.hasErrors(this.points)) return '';
-
-    if (this.points?.errors?.['required']) {
-      return 'Points is required';
-    }
-
-    if (this.points?.errors?.['pattern']) {
-      return 'Points must be a valid number';
-    }
-
-    return '';
-  }
-
   get email() {
     return this.userFormGroup.get('email');
   }
@@ -220,10 +229,6 @@ export class UserFormComponent implements OnInit, OnChanges {
     return this.userFormGroup.get('lastname');
   }
 
-  get points() {
-    return this.userFormGroup.get('points');
-  }
-
   private setEditFormData() {
     const user = this.user();
     if (!user) return;
@@ -232,10 +237,8 @@ export class UserFormComponent implements OnInit, OnChanges {
       email: user.email,
       firstname: user.firstname,
       lastname: user.lastname,
-      points: user.points,
       managerId: null,
       role: user.role,
-      fullTime: user.fullTime,
     };
 
     this.userFormGroup.reset(initialValues);
@@ -265,7 +268,7 @@ export class UserFormComponent implements OnInit, OnChanges {
 
   private initCreateLayout() {
     this.roles.set(this.userService.orderRoles('Driver'));
-    this.userFormGroup.controls.points.disable();
+    this.userFormGroup.addControl('fullTime', new FormControl(false, { nonNullable: true }));
     this.userFormGroup.reset({ role: 'Driver' });
   }
 
@@ -276,6 +279,7 @@ export class UserFormComponent implements OnInit, OnChanges {
     }
 
     this.conflict.set('');
+    this.reviewChanges.set(false);
     const user = this.userInfo.user;
     this.user.set(user);
     this.userId.set(this.userInfo.id);
@@ -312,9 +316,8 @@ export class UserFormComponent implements OnInit, OnChanges {
           if (this.userId() !== userId) return;
           this.notificationService.showSuccess('User updated');
 
-          // Capture only later edits before applying server-side conversion effects.
+          // Keep any edits made while waiting for the server.
           const editedDuringSave = this.changedProfileFields(submitted);
-          if (!user.fullTime && submitted.fullTime) submitted.points = 0;
           this.originalValues = submitted;
           this.userFormGroup.reset(submitted);
           this.userFormGroup.patchValue(editedDuringSave);
@@ -327,8 +330,8 @@ export class UserFormComponent implements OnInit, OnChanges {
           else if (error.status === 409) {
             this.conflict.set(
               patch.role === undefined
-                ? 'The saved email changed. Refresh the page and review the current address before trying again.'
-                : 'The account changed. Refresh the page and review the current role and email before trying again.'
+                ? 'The saved email changed. Check the current address before trying again.'
+                : 'The account changed. Check the current role and email before trying again.'
             );
           }
         },

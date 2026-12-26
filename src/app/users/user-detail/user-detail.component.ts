@@ -15,6 +15,7 @@ import {
   DetailOutputKey,
 } from '../shared/confirm-box-info';
 import { AuthService } from '../../services/auth.service';
+import { BalanceComponent } from '../balance/balance.component';
 import { StaffHistoryComponent } from '../staff-history/staff-history.component';
 import { isReviewer, UserFormComponent } from '../user-form/user-form.component';
 import { ConfirmBoxComponent } from '../../ui/confirm-box/confirm-box.component';
@@ -23,7 +24,13 @@ import { ConfirmBoxComponent } from '../../ui/confirm-box/confirm-box.component'
   selector: 'app-user-detail',
   templateUrl: './user-detail.component.html',
   styleUrls: ['./user-detail.component.css'],
-  imports: [RouterLink, UserFormComponent, ConfirmBoxComponent, StaffHistoryComponent],
+  imports: [
+    RouterLink,
+    UserFormComponent,
+    ConfirmBoxComponent,
+    StaffHistoryComponent,
+    BalanceComponent,
+  ],
   host: {
     '(document:visibilitychange)': 'resume()',
     '(window:pagehide)': '$event.persisted && clearProfile()',
@@ -58,6 +65,10 @@ export class UserDetailComponent implements OnInit {
   readonly reviewer = computed(() => isReviewer(this.user()?.role ?? ''));
   readonly canDelete = computed(() => !this.viewingSelf() && this.user()?.reportCount === 0);
   readonly activeTabName = signal<DetailTab>('info');
+  readonly balanceContext = signal('');
+  readonly historyVersion = signal(0);
+  readonly reviewDraft = signal(false);
+  readonly profileOutdated = signal(false);
   readonly tabs = [
     { key: 'info', label: 'Info' },
     { key: 'dpms', label: 'DPMs' },
@@ -116,6 +127,8 @@ export class UserDetailComponent implements OnInit {
     this.closeConfirmation();
     this.user.set(null);
     this.unavailable.set(true);
+    this.profileOutdated.set(false);
+    this.reviewDraft.set(false);
     this.titleService.setTitle(GenerateTitle('User Details'));
     this.accessStatus.set('');
     this.accessError.set('');
@@ -129,7 +142,18 @@ export class UserDetailComponent implements OnInit {
     this.loadProfile('edited');
   }
 
-  private loadProfile(reason: 'initial' | 'edited' | 'review' | 'conflict' | 'resume') {
+  balanceChanged() {
+    this.historyVersion.update((version) => version + 1);
+    this.checkProfile();
+  }
+
+  checkProfile() {
+    this.closeConfirmation();
+    this.profileOutdated.set(true);
+    this.loadProfile('recheck');
+  }
+
+  private loadProfile(reason: 'initial' | 'edited' | 'review' | 'conflict' | 'resume' | 'recheck') {
     const id = this.userId();
     this.profileRequest?.unsubscribe();
     this.loadingProfile.set(true);
@@ -148,6 +172,8 @@ export class UserDetailComponent implements OnInit {
       )
       .subscribe({
         next: (user) => {
+          this.reviewDraft.set(this.profileOutdated());
+          this.profileOutdated.set(false);
           this.user.set(user);
           if (reason === 'review') this.openAccessConfirmation(id, user);
           if (reason === 'conflict') {
@@ -174,6 +200,7 @@ export class UserDetailComponent implements OnInit {
     const value = params.get('tab');
     const tab =
       params.has('dpm') || value === 'dpms' ? 'dpms' : value === 'detail-actions' ? value : 'info';
+    this.balanceContext.set(tab + ':' + JSON.stringify(params.getAll('dpm')));
     if (this.activeTabName() !== tab) {
       this.closeConfirmation();
       this.activeTabName.set(tab);

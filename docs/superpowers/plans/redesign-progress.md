@@ -591,4 +591,4 @@ Read-only checks completed. Keep the operator evidence private. Rehearsed the ad
 
 ## Next dependency
 
-Keep both PRs in draft. Resolve the missing frontend code-scanning and quality evidence without weakening branch rules. Require a coordinated freeze, tested drain, fresh verified recovery point, staffed support path, agreed window and remaining client and load evidence before any release decision. Production changes require separate authorization.
+Keep both PRs in draft. The existing CodeQL workflow was re-enabled after inactivity. Confirm CI and CodeQL on the latest PR head. Preserve the main rules and consult the [release handoff](../../release/preparation.md) for the separate Code Quality prerequisite. Require a coordinated freeze, tested drain, fresh verified recovery point, staffed support path, agreed window and remaining client and load evidence before any release decision. Production changes require separate authorization.

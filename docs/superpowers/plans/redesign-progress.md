@@ -502,6 +502,74 @@ Inspected local Chromium captures at 320, 768 and 1280 px in light and dark mode
 - Use a coordinated cutover. Retire old writers, including `PUT /api/dpms/list` and `POST /api/autogen/submit`. Rehearse the populated upgrade, legacy-day review and rollback. Keep `app.w2w-company` stable for the same WhenToWork company. It defaults to `uts`. Confirm actual provider date, time and ID formatting before release. No live feed, hosted preview, production data change, mail delivery, merge or deployment in milestone 5.
 - An isolated PostgreSQL sample measured the applied command plus shared snapshot at 3,885 bytes for 20 synthetic rows and 11,051 bytes for 120. The DPM rows added 3,724 and 22,425 bytes respectively. These are compressed row samples with repetitive values. They exclude shift claims, links, other attempts, indexes, table and TOAST overhead, and bloat. Measure physical growth across all tables against the 1 GB limit before release. Do not use these samples as a capacity guarantee.
 
+## 6 · Authorized Excel reports
+
+[Execution plan](2026-12-25-10-exports.md) · Angular `dddac99` · Spring Boot `297cb86` · schema and paired fixture 8.
+
+### What changed
+
+- Exports keeps the `/datagen` bookmark. Admin and Analyst see all users. Manager sees their roster at review and release. Other roles cannot use the endpoints. Old GETs cannot produce a file. A typed date, calendar choice or preset changes the preview. Dates use Eastern calendar days including both endpoints. Created is the default. A late entry can fall into a different service period.
+- The preview shows the interpreted range, snapshot time, scope, count, first five rows, file name, exact column order and status wording. Same-name detection includes rows beyond the sample. Switching to balances hides date inputs. Expiry, navigation and sign-in preserve settings for the same authorized account within the tab. A stale preview requires a new review and deliberate download.
+- The server captures the complete ordered result in one repeatable-read transaction. It caches immutable values in process memory for up to five minutes. The database transaction closes before review. No preview rows are stored on disk. A point edit or new DPM leaves that snapshot intact. Schema 8 increments a report revision on changes to assignment, credentials, role, access or erasure, even if changes are later reversed.
+- Downloads require the original account, credentials, snapshot ID and filters. Authorization runs before generation and again after it. The final transaction takes the roster advisory lock and a users table SHARE lock before checking current membership, session validity and expiration. It holds those locks through servlet flush. A transfer committed first yields no file. A transfer ordered after release must wait. No transaction spans POI generation.
+- POI streams one filtered table per workbook. The first row and DPM names stay frozen. Account IDs and four-digit times are text. Points are numbers, missing values are blank and user-entered notes are literal. Pending is “Not looked at” in the workbook. The DPM report includes all dispositions, so summing those rows does not give a current balance. The browser uses native downloads. Removed `file-saver`, its types and the CommonJS exception.
+
+### Verification
+
+Java 21, PostgreSQL 16 containers, Node 22.14.0 and Chromium. All identities, records and inboxes were synthetic. Ran the full backend suite in the worktree and the focused suite and launcher in separate disposable copies with matching source and migration directories. The frontend commit hook reformatted one local Markdown guide. Executable files matched the tested tree.
+
+```sh
+# Spring Boot
+./mvnw -Dkotlin.compiler.daemon=false clean verify
+./mvnw test -Dtest=DataGenControllerTest,DataGenWorkbookTest -Dkotlin.compiler.daemon=false
+jar tf target/uts-dpm-1.3.0.jar
+git diff --cached --check
+git diff --check fb92e8f..HEAD
+
+# Angular
+npm run typecheck
+node_modules/.bin/tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --strict tests/e2e/*.spec.ts
+npm run lint
+npm run format:check
+npm run test:headless
+npm run test:coverage
+npm run build:prod -- --stats-json
+node tests/check-gallery-build.cjs
+node docs/design-system/check.cjs
+cmp docs/design-system/OFL.txt dist/uts-dpm/browser/assets/source-sans-3/OFL.txt
+npm ls --all
+npm audit --omit=dev
+git diff --cached --check
+git diff --check 106e064..HEAD
+
+# In the separate backend checkout
+MAVEN_ARGS='-Dkotlin.compiler.daemon=false' ./paired.sh start
+
+# From Angular
+export DPM_PAIR=/absolute/path/to/backend/test-checkout
+"$DPM_PAIR/paired.sh" ready
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line tests/e2e/exports.spec.ts tests/e2e/navigation.spec.ts
+CI=1 npm run e2e -- --project=chromium --workers=1 --retries=0 --reporter=line
+"$DPM_PAIR/paired.sh" stop
+```
+
+22 focused and 308 full backend tests passed without skips. JaCoCo passed. The JAR includes ReportWorkbook and excludes the paired harness. Verified clean install, populated schema 7 rollback rehearsal, repeat upgrade to 8, unchanged legacy facts, and revision tracking across transfers, role changes and erasure. Also exercised DST transitions, midnight boundaries, status history, missing authors, same names, literal strings, workbook limits and temporary file cleanup.
+
+A review found that an extra row lock after the SHARE table lock could deadlock an approval or password update. A regression returned 503 before the fix. It now returns 200 while the writer holds only its row lock. A genuine writer timeout returns 503 and the same preview can be retried. Tests pause after rendering and during servlet flush, including a role change, a new member, a dropped client, expiry and a transfer.
+
+969 Angular tests passed with 94.27% line coverage. Both TypeScript checks, lint, formatting, production build, gallery exclusion, design guide, license, dependency tree and production audit passed. The production initial bundle was 943.86 kB. The production dependency audit found zero vulnerabilities. The separate development dependency follow-up from 4A remains.
+
+19 focused and 95 full Chromium scenarios passed without retries. Covered both downloaded files, the partial-year regression on a phone, single bounds, inverted and empty ranges, a delayed response, a real manager transfer between preview and download, an expired snapshot and same-account return. Angular regressions cover changes without input events during preview and download. Preview age uses server lifetime and elapsed browser time so a device clock set ahead cannot immediately expire a fresh result.
+
+Inspected the rendered reports and custom date controls at 320, 768 and 1280 px in light and dark themes. The narrow table groups type, status and points under the driver and keeps both date columns visible. The wider table separates those details. The final browser files were compared with the reader inputs by ZIP member, including worksheet XML, tables and styles. Only docProps/core.xml differed in each pair.
+
+### Workbook compatibility and release checks
+
+- From the isolated API, opened the all-dates DPM and current balance workbooks with LibreOffice Calc 26.8.3.1 in a disposable container using `libreoffice --headless --convert-to csv UTS6-DPMS.xlsx UTS6-USERS.xlsx`. Both imported. The extracts retained the expected headers, 15 and 11 data rows, the leading zero in 0015, negative and zero amounts and the last historical row. Also rendered both with `qlmanage -p -o "$OUT" UTS6-DPMS.xlsx UTS6-USERS.xlsx`. Quick Look showed all 15 and five columns and the expected ID and status values. It displayed numeric zero as +0. CSV conversion dropped the positive plus sign. POI read-back checked the actual cell types, formats, filters, panes and literal text.
+- Microsoft Excel automation and the desktop session timed out. Confirm appearance and no repair prompt in the target Excel version at rehearsal. Existing 13-column and four-column imports need to tolerate appended IDs. Check any downstream parsing that assumes points are strings. No real analyst workbook or downstream importer was available here.
+- The preview cache is per process. Keep requests on the same process or expect a refresh after a miss. It allows 128 entries with estimated limits of 32 MiB per report and 64 MiB combined. Two captures and one download may run concurrently per instance. The workbook limit is 16 MiB. These limits do not predict peak heap use. Measure peak memory, temporary storage and user-write latency at target scale. The final lock timeout is five seconds per statement. There is a ten-second check between writes and a server-wide ten-second Tomcat connection timeout. Test slow networks and other endpoints during rehearsal.
+- No production data, live provider, hosted preview, live mail, merge or deployment was involved.
+
 ## Next dependency
 
-Prepare [6 · Authorized Excel reports](2026-12-25-redesign-implementation.md#6--authorized-excel-reports). Recheck scope through final download, reconcile historical labels, status, authorship and signed amounts with the new workflows, and verify literal notes and workbook types in a native reader. Exclude provider IDs and private receipt data.
+Prepare [7 · Paired rehearsal and release decision](2026-12-25-redesign-implementation.md#7--paired-rehearsal-and-release-decision) on the paired candidates. Include backup restoration, capacity, rollback, real-device accessibility and workbook compatibility. Keep release authorization, production operations and deployment separate.

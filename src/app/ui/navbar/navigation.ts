@@ -10,7 +10,8 @@ export const access: Record<
   | 'directory'
   | 'staffHistory'
   | 'transfer'
-  | 'balance',
+  | 'balance'
+  | 'adminJobs',
   Roles[]
 > = {
   entry: ['ADMIN', 'ANALYST', 'MANAGER', 'SUPERVISOR'],
@@ -21,5 +22,6 @@ export const access: Record<
   staffHistory: ['ADMIN', 'MANAGER'],
   transfer: ['ADMIN'],
   balance: ['ADMIN'],
+  adminJobs: ['ADMIN'],
   admin: ['ADMIN'],
 };

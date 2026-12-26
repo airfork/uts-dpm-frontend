@@ -74,6 +74,12 @@
     >Users</a
   >
   <a
+    routerLink="/users/point-balances"
+    (click)="dismiss()"
+    [attr.aria-current]="current() === 'Point balances' ? 'page' : null"
+    >Point balances</a
+  >
+  <a
     routerLink="/dpm"
     [queryParams]="{ tab: 'edit' }"
     (click)="dismiss()"

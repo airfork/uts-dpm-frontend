@@ -97,50 +97,6 @@ export class UserService {
     );
   }
 
-  resetPointBalances(): Observable<void> {
-    return this.http.patch<void>(BASE_URL + '/points/reset', null).pipe(
-      catchError((error: HttpErrorResponse) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to reset the point balances'
-        );
-      })
-    );
-  }
-
-  deleteUser(id: string): Observable<void> {
-    return this.http.delete<void>(`${BASE_URL}/${id}`).pipe(
-      catchError((error: HttpErrorResponse) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to delete the user with id: ' + id
-        );
-      })
-    );
-  }
-
-  sendPointsBalance(id: string): Observable<void> {
-    return this.http.get<void>(`${BASE_URL}/${id}/points`).pipe(
-      catchError((error: HttpErrorResponse) => {
-        return this.errorService.errorResponse(
-          error,
-          "Something went wrong trying to send the user's points balance. ID: " + id
-        );
-      })
-    );
-  }
-
-  sendPointsBalanceAll(): Observable<void> {
-    return this.http.get<void>(BASE_URL + '/points').pipe(
-      catchError((error: HttpErrorResponse) => {
-        return this.errorService.errorResponse(
-          error,
-          'Something went wrong trying to send each user their points balance'
-        );
-      })
-    );
-  }
-
   queueAccessEmail({ id, email, kind }: AccessTarget): Observable<void> {
     return this.http
       .post<void>(`${BASE_URL}/${id}/access`, { email, kind }, { observe: 'response' })

@@ -37,7 +37,9 @@ export class NavbarComponent {
   private readonly notification = inject(NotificationService);
   readonly trigger = signal<HTMLButtonElement | null>(null);
   readonly current = signal(this.activeDestination());
-  readonly adminPage = computed(() => ['Users', 'DPM types'].includes(this.current()));
+  readonly adminPage = computed(() =>
+    ['Users', 'Point balances', 'DPM types'].includes(this.current())
+  );
   readonly links = computed(() =>
     destinations.filter((link) => link.roles.includes(this.auth.userData.role))
   );
@@ -61,8 +63,10 @@ export class NavbarComponent {
 
   private activeDestination() {
     const url = this.router.parseUrl(this.router.url);
-    const path = url.root.children['primary']?.segments[0]?.path ?? '';
-    if (path === 'users') return 'Users';
+    const segments = url.root.children['primary']?.segments;
+    const path = segments?.[0]?.path ?? '';
+    if (path === 'users')
+      return segments?.[1]?.path === 'point-balances' ? 'Point balances' : 'Users';
     if (path === 'dpm' && url.queryParamMap.get('tab') === 'edit') return 'DPM types';
     return destinations.find((link) => link.path === '/' + path)?.label ?? 'My DPMs';
   }

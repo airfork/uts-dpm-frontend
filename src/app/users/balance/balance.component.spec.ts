@@ -86,6 +86,28 @@ describe('Admin balances', () => {
     return registration();
   }
 
+  it('shows a reset even if the previous balance was already zero', () => {
+    mount();
+    load(
+      [],
+      [
+        {
+          kind: 'RESET',
+          actorId: 4,
+          requestId: 'job',
+          before: 0,
+          after: 0,
+          delta: 0,
+          hidden: 3,
+          closed: 0,
+          occurredAt: applied.resolvedAt,
+        },
+      ]
+    );
+    expect(text()).toContain('Part-time balance reset');
+    expect(text()).toContain('3 hidden');
+  });
+
   it('reviews a signed correction with trimmed reason, commits once, and shows dated administrative history', () => {
     mount();
     load();

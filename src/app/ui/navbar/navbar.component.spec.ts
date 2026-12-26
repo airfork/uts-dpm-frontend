@@ -104,7 +104,8 @@ describe('NavbarComponent', () => {
     expect(host.querySelector('nav a')).toBeNull();
     click('Menu');
     expect(host.querySelector('nav [aria-current]')?.textContent?.trim()).toBe('DPM types');
-    expect(host.querySelectorAll('nav a').length).toBe(6);
+    expect(host.querySelectorAll('nav a').length).toBe(7);
+    expect(host.querySelector('nav a[href="/users/point-balances"]')).toBeTruthy();
     click('Account');
     expect(host.querySelector('nav a')).toBeNull();
     expect(button('Sign out')).toBeDefined();
@@ -144,6 +145,7 @@ describe('NavbarComponent', () => {
       '/datagen': 'Exports',
       '/autogen': 'AutoGen',
       '/users': 'Users',
+      '/users/point-balances': 'Point balances',
       '/approvals': 'Approvals',
     }))
       expect(host.querySelector('a[href="' + href + '"]')?.textContent?.trim()).toBe(label);
@@ -154,17 +156,27 @@ describe('NavbarComponent', () => {
       ['/dpm?tab=new', 'New DPM'],
       ['/dpm?tab=edit', 'DPM types'],
       ['/users/42', 'Users'],
+      ['/users/point-balances?delete=42', 'Point balances'],
       ['/datagen', 'Exports'],
     ]) {
       await router.navigateByUrl(url);
       fixture.detectChanges();
-      if (label === 'Users' || label === 'DPM types') click('Administration');
+      if (['Users', 'Point balances', 'DPM types'].includes(label)) click('Administration');
       expect(
         Array.from(host.querySelectorAll('[aria-current="page"]')).map((el) =>
           el.textContent?.trim()
         )
       ).toEqual([label]);
     }
+  });
+
+  it('guards point balances before profile matching and rechecks query-only changes', () => {
+    const pages = USERS_ROUTES[0].children!;
+    const index = pages.findIndex((page) => page.path === 'point-balances');
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(index).toBeLessThan(pages.findIndex((page) => page.path === ':id'));
+    expect(pages[index]?.data?.['allowedRoles']).toEqual(['ADMIN']);
+    expect(pages[index]?.runGuardsAndResolvers).toBe('paramsOrQueryParamsChange');
   });
 
   it('closes on Escape with focus restored, outside click and role loss', () => {

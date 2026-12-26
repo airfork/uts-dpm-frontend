@@ -12,6 +12,8 @@ export function isBookmark(path: string): boolean {
       path
     ) ||
     /^\/users\/[1-9]\d{0,15}\/reassign(?:\?only=[1-9]\d{0,15})?$/.test(path) ||
+    /^\/users\/point-balances(?:\?(?:delete|email)=[1-9]\d{0,15})?$/.test(path) ||
+    /^\/users\/point-balances\?job=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(path) ||
     /^\/dpm(?:\?tab=(?:new|edit))?$/.test(path) ||
     path === '/autogen' ||
     path === '/datagen'

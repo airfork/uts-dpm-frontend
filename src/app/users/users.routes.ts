@@ -5,6 +5,7 @@ import { authChildGuard } from '../auth/auth.guard';
 import { UsersListComponent } from './users-list/users-list.component';
 import { GenerateTitle } from '../shared/title-helper';
 import { UserDetailComponent } from './user-detail/user-detail.component';
+import { PointBalancesComponent } from './point-balances/point-balances.component';
 import { TransferComponent } from './transfer/transfer.component';
 
 export const USERS_ROUTES: Routes = [
@@ -23,6 +24,13 @@ export const USERS_ROUTES: Routes = [
         data: {
           allowedRoles: access.admin,
         },
+      },
+      {
+        path: 'point-balances',
+        component: PointBalancesComponent,
+        title: GenerateTitle('Point balances'),
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        data: { allowedRoles: access.adminJobs },
       },
       {
         path: ':id/reassign',

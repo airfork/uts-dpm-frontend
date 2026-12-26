@@ -257,7 +257,9 @@
           <div class="entry">
             <div class="group between">
               <strong
-                >{{ labels[change.kind].complete }}
+                >{{
+                  change.kind === 'RESET' ? 'Part-time balance reset' : labels[change.kind].complete
+                }}
                 @if (change.eventId) {
                   · DPM-{{ change.eventId }}
                 }
@@ -271,6 +273,9 @@
             <p class="muted">
               <time [attr.datetime]="change.occurredAt">{{ dateLabel(change.occurredAt) }}</time> ·
               Account #{{ change.actorId }}
+              @if (change.kind === 'RESET') {
+                · {{ change.hidden }} hidden
+              }
               @if (change.kind === 'FULL_TIME') {
                 · {{ change.closed }} closed
               }

@@ -20,14 +20,7 @@
           >
             Create
           </button>
-          <button
-            class="action"
-            type="button"
-            [attr.aria-pressed]="tab() === 'actions'"
-            (click)="activate('actions')"
-          >
-            Actions
-          </button>
+          <a class="action" routerLink="/users/point-balances">Point balances</a>
         </div>
       }
     </header>
@@ -218,43 +211,6 @@
           (refreshManagers)="refresh()"
         />
       </section>
-    }
-    @if (admin && tab() === 'actions' && !loading() && !failed()) {
-      <section class="stack">
-        <h2>Point balances</h2>
-        <p>Directory filters do not limit these actions.</p>
-        <div class="group">
-          <button
-            class="action outline"
-            type="button"
-            [disabled]="busy()"
-            (click)="confirm('email')"
-          >
-            Send Points Email
-          </button>
-          <span>Email all users their current point balances.</span>
-        </div>
-        <div class="group">
-          <button
-            class="action danger"
-            type="button"
-            [disabled]="busy()"
-            (click)="confirm('reset')"
-          >
-            Reset Points Balance
-          </button>
-          <span>Reset part-time balances to zero. This cannot be undone.</span>
-        </div>
-        @if (busy()) {
-          <p role="status">Processing request…</p>
-        }
-      </section>
-      <app-confirm-box
-        [message]="message()"
-        [outputKey]="action()"
-        [(isOpen)]="confirming"
-        (confirmed)="runAction()"
-      />
     }
   </main>
 }

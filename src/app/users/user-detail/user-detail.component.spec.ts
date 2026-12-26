@@ -108,7 +108,7 @@ describe('UserDetailComponent account access', () => {
     expect(button('Update').disabled).toBeTrue();
   });
 
-  it('requires transfer to end review rights and blocks deleting a reviewer assigned to themself', () => {
+  it('requires transfer for a demotion but allows reviewing deletion even with assigned accounts', () => {
     params.next({ id: '7' });
     http.expectOne(users + '/7').flush({ ...profile, role: 'Manager', reportCount: 1 });
     fixture.detectChanges();
@@ -118,9 +118,10 @@ describe('UserDetailComponent account access', () => {
       'Reassign drivers'
     );
     expect(host.textContent).toContain('1 assigned account');
-    expect(button('Delete User').disabled).toBeTrue();
-    fixture.componentInstance.deleteUserClick();
-    fixture.detectChanges();
+    expect(
+      host.querySelector('a[href="/users/point-balances?delete=7"]')?.textContent?.trim()
+    ).toBe('Delete account');
+    expect(host.querySelector('a[href="/users/point-balances?email=7"]')).toBeTruthy();
     expect(host.querySelector('dialog')).toBeNull();
   });
 
@@ -180,14 +181,15 @@ describe('UserDetailComponent account access', () => {
     expect(host.querySelector('dialog')).toBeNull();
   });
 
-  it('blocks deleting an account whose report count changed after opening the dialog', () => {
-    button('Delete User').click();
-    fixture.detectChanges();
-    expect(host.querySelector('dialog')).toBeTruthy();
-    fixture.componentInstance.user.update((user) => ({ ...user!, reportCount: 1 }));
-    fixture.detectChanges();
-    button('Confirm').click();
-    http.expectNone({ method: 'DELETE', url: users + '/12' });
+  it('links email and deletion to separate reviews using only the viewed account ID', () => {
+    const actions = host.querySelector('#panel-detail-actions')!;
+    expect(
+      actions.querySelector('a[href="/users/point-balances?email=12"]')?.textContent?.trim()
+    ).toBe('Email balance');
+    expect(
+      actions.querySelector('a[href="/users/point-balances?delete=12"]')?.textContent?.trim()
+    ).toBe('Delete account');
+    expect(actions.querySelectorAll('button').length).toBe(1);
   });
 
   it('allows changing between review roles with the reviewed revision', () => {
@@ -230,7 +232,8 @@ describe('UserDetailComponent account access', () => {
     fixture.detectChanges();
     expect(host.querySelector('main')?.hidden).toBeFalse();
     expect(host.querySelector<HTMLInputElement>('#firstname')?.value).toBe('Joanna');
-    expect(button('Delete User').disabled).toBeTrue();
+    expect(host.textContent).toContain('5 assigned accounts');
+    expect(host.querySelector('a[href="/users/point-balances?delete=12"]')).toBeTruthy();
   });
 
   function review() {
@@ -458,7 +461,8 @@ describe('UserDetailComponent account access', () => {
       .flush({ ...changed, email: 'updated-admin@example.org', role: 'Admin' });
     fixture.detectChanges();
     expect(host.querySelector<HTMLSelectElement>('#role-select')!.disabled).toBeTrue();
-    expect(host.textContent).not.toContain('Delete User');
+    expect(host.querySelector('a[href*="?delete="]')).toBeNull();
+    expect(host.querySelector('a[href="/users/point-balances?email=77"]')).toBeTruthy();
   });
 
   function balance() {

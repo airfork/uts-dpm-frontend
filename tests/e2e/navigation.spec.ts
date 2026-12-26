@@ -45,6 +45,7 @@ test('protected bookmarks lead to sign-in without exposing their destination', a
     '/drivers',
     '/drivers/8?dpm=2',
     '/users/4/reassign?only=8',
+    '/users/point-balances?email=8',
     '/dpm?next=/login',
   ]) {
     await page.goto(route);
@@ -101,6 +102,7 @@ for (const role of Object.keys(accounts) as (keyof typeof accounts)[]) {
         '/users/8',
         '/drivers/8',
         '/users/4/reassign',
+        '/users/point-balances?delete=8',
       ]) {
         await page.goto(url);
         await expect(page).toHaveURL('/errors/403');
@@ -155,6 +157,10 @@ test('an administrator can use every existing destination and browser history', 
   await nav.getByRole('button', { name: 'Administration' }).click();
   await nav.getByRole('link', { name: 'Users' }).click();
   await expect(page).toHaveURL('/users');
+  await nav.getByRole('button', { name: 'Administration' }).click();
+  await nav.getByRole('link', { name: 'Point balances' }).click();
+  await expect(page).toHaveURL('/users/point-balances');
+  await expect(page.getByRole('heading', { name: 'Point balances', exact: true })).toBeVisible();
   await nav.getByRole('link', { name: 'New DPM' }).click();
   await expect(page).toHaveURL('/dpm');
   await nav.getByRole('link', { name: 'Approvals' }).click();

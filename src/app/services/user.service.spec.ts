@@ -294,63 +294,6 @@ describe('UserService', () => {
     });
   });
 
-  describe('resetPointBalances', () => {
-    it('should send PATCH request to reset all points', () => {
-      service.resetPointBalances().subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/points/reset`);
-      expect(req.request.method).toBe('PATCH');
-      expect(req.request.body).toBeNull();
-      req.flush(null);
-    });
-  });
-
-  describe('deleteUser', () => {
-    it('should send DELETE request', () => {
-      const userId = '123';
-
-      service.deleteUser(userId).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}`);
-      expect(req.request.method).toBe('DELETE');
-      req.flush(null);
-    });
-
-    it('should call error service on failure', () => {
-      service.deleteUser('123').subscribe({
-        next: () => fail('Expected error'),
-        error: (error) => {
-          expect(error.message).toContain('delete the user');
-        },
-      });
-
-      const req = httpMock.expectOne(`${BASE_URL}/123`);
-      req.flush({ message: 'Cannot delete' }, { status: 409, statusText: 'Conflict' });
-    });
-  });
-
-  describe('sendPointsBalance', () => {
-    it('should send GET request to email user their points', () => {
-      const userId = '123';
-
-      service.sendPointsBalance(userId).subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/${userId}/points`);
-      expect(req.request.method).toBe('GET');
-      req.flush(null);
-    });
-  });
-
-  describe('sendPointsBalanceAll', () => {
-    it('should send GET request to email all users their points', () => {
-      service.sendPointsBalanceAll().subscribe();
-
-      const req = httpMock.expectOne(`${BASE_URL}/points`);
-      expect(req.request.method).toBe('GET');
-      req.flush(null);
-    });
-  });
-
   describe('queueAccessEmail', () => {
     it('posts only the confirmed address and link purpose to the selected account', () => {
       service.queueAccessEmail({ id: '123', email: 'jo@example.org', kind: 'SETUP' }).subscribe();

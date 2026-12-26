@@ -35,6 +35,8 @@ export interface StaffEvent {
   notes?: string;
   source?: string;
   authorName?: string;
+  authorId?: number;
+  reset?: { actorId: number; occurredAt: string };
   suggestion?: number;
   decisions: { actorId: number; decision: string; decidedAt: string; adjustment: number }[];
 }

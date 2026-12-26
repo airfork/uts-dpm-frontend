@@ -12,16 +12,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { Person } from '../../models/roster';
 import { AuthService } from '../../services/auth.service';
-import { NotificationService } from '../../services/notification.service';
 import { RosterService } from '../../services/roster.service';
 import { UserService } from '../../services/user.service';
 import { SignedPointsPipe } from '../../shared/pipes/signed-points.pipe';
-import { ConfirmBoxComponent } from '../../ui/confirm-box/confirm-box.component';
 import { NoticeComponent } from '../../ui/notice/notice.component';
-import { LIST_EMAIL_MESSAGE, LIST_RESET_MESSAGE, ListOutputKey } from '../shared/confirm-box-info';
 import { ListTab } from '../shared/tab.types';
 import { UserFormComponent } from '../user-form/user-form.component';
 
@@ -41,7 +38,7 @@ interface DirectoryState {
   templateUrl: './users-list.component.html',
   styleUrl: './users-list.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, SignedPointsPipe, NoticeComponent, UserFormComponent, ConfirmBoxComponent],
+  imports: [RouterLink, SignedPointsPipe, NoticeComponent, UserFormComponent],
   host: {
     '(window:pageshow)': '$event.persisted && resume()',
     '(document:visibilitychange)': 'resume()',
@@ -51,7 +48,6 @@ export class UsersListComponent {
   private readonly auth = inject(AuthService);
   private readonly api = inject(RosterService);
   private readonly users = inject(UserService);
-  private readonly notifications = inject(NotificationService);
   private readonly destroy = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -70,13 +66,6 @@ export class UsersListComponent {
   protected readonly filters = signal(emptyFilters);
   protected readonly roles = this.users.orderRoles('Admin');
   protected readonly desktopSize = signal(10);
-  protected readonly action = signal<ListOutputKey>('email');
-  protected readonly confirming = signal(false);
-  protected readonly busy = signal(false);
-  protected readonly message = computed(() =>
-    this.action() === 'email' ? LIST_EMAIL_MESSAGE : LIST_RESET_MESSAGE
-  );
-
   protected readonly rows = signal<Person[]>([]);
   protected readonly managers = computed(() => this.rows().filter((row) => row.eligible));
   protected readonly reviewers = computed(() => {
@@ -154,7 +143,7 @@ export class UsersListComponent {
     if (tab === this.tab()) return;
     this.tab.set(tab);
     if (tab === 'create') this.creating.set(true);
-    if (tab !== 'actions') this.refresh();
+    this.refresh();
   }
 
   protected resume() {
@@ -184,7 +173,6 @@ export class UsersListComponent {
 
   protected refresh(scroll?: number) {
     this.fetching?.unsubscribe();
-    this.confirming.set(false);
     // Keep an in-progress create choice valid until the new options arrive.
     if (!this.admin) this.rows.set([]);
     if (!this.authorized()) return;
@@ -227,7 +215,6 @@ export class UsersListComponent {
     this.filters.set(emptyFilters);
     this.tab.set('search');
     this.creating.set(false);
-    this.confirming.set(false);
     this.loading.set(false);
     this.failed.set(true);
     this.auth.rememberTask('directory', this.owner, null, false);
@@ -294,33 +281,5 @@ export class UsersListComponent {
       },
       { injector: this.injector }
     );
-  }
-
-  protected confirm(action: ListOutputKey) {
-    this.action.set(action);
-    this.confirming.set(true);
-  }
-
-  protected runAction() {
-    if (!this.authorized() || !this.admin || !this.confirming() || this.busy()) return;
-    const reset = this.action() === 'reset';
-    this.busy.set(true);
-    const request = reset ? this.users.resetPointBalances() : this.users.sendPointsBalanceAll();
-    request
-      .pipe(
-        takeUntilDestroyed(this.destroy),
-        finalize(() => this.busy.set(false))
-      )
-      .subscribe({
-        next: () => {
-          if (this.authorized())
-            this.notifications.showSuccess(
-              reset ? 'Part-timer point balances have been reset' : 'Emails have been queued'
-            );
-        },
-        error: ({ status }) => {
-          if ([401, 403, 303].includes(status)) this.accessLost();
-        },
-      });
   }
 }

@@ -60,10 +60,21 @@ function record(row: StaffEvent): LedgerRecord {
     },
     { label: 'Location', value: row.location || 'Unavailable' },
     { label: 'Entered', value: date(row.createdAt) },
-    { label: 'Submitted by', value: row.authorName || 'Unavailable' },
+    {
+      label: 'Submitted by',
+      value: [row.authorName || 'Unavailable', row.authorId ? 'Account #' + row.authorId : null]
+        .filter(Boolean)
+        .join(' · '),
+    },
     { label: 'Source', value: row.source || 'Unavailable' },
     { label: 'Reference', value: 'DPM-' + row.id },
   ];
+  if (row.reset) {
+    facts.push({
+      label: 'Part-time balance reset',
+      value: ['Account #' + row.reset.actorId, date(row.reset.occurredAt)].join(' · '),
+    });
+  }
   if (row.closure) {
     facts.push({
       label: 'Administrative closure',

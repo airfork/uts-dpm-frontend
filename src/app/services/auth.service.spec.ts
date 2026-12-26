@@ -100,6 +100,10 @@ describe('AuthService and authenticated requests', () => {
       '/users/8?dpm=2',
       '/users/8?tab=dpms&dpm=2',
       '/users/4/reassign?only=8',
+      '/users/point-balances',
+      '/users/point-balances?email=8',
+      '/users/point-balances?delete=4',
+      '/users/point-balances?job=58b6907c-7238-45ef-94fe-af86d3b662ce',
       '/users/8?tab=dpms',
       '/approvals?dpm=22',
     ]) {
@@ -120,6 +124,11 @@ describe('AuthService and authenticated requests', () => {
       '/drivers?search=private',
       '/drivers/8?dpm=2&dpm=3',
       '/users/4/reassign?only=0',
+      '/users/point-balances?email=person@example.org',
+      '/users/point-balances?delete=0',
+      '/users/point-balances?email=8&delete=4',
+      '/users/point-balances?job=invalid',
+      '/users/point-balances?job=58b6907c-7238-45ef-94fe-af86d3b662ce&confirmation=SEND',
       '/users/4/reassign?only=8&role=Driver',
       '/approvals?dpm=4&notes=secret',
       '/?dpm=1#secret',
@@ -277,9 +286,28 @@ describe('AuthService and authenticated requests', () => {
     });
   }
 
+  it('resumes the last job reference for its owner and clears it for another admin', () => {
+    const admin = { ...account, role: 'ADMIN' };
+    const requestId = '58b6907c-7238-45ef-94fe-af86d3b662ce';
+    login(admin);
+    auth.entered('/users/point-balances', ['ADMIN']);
+    completed = '/users/point-balances?job=' + requestId;
+    auth.rememberTask('adminJobs', 2, { requestId }, false);
+    auth.interrupt(401);
+    expect(auth.taskState('adminJobs')).toBeUndefined();
+    login(admin);
+    expect(auth.destination()).toBe(completed);
+    expect(auth.taskState('adminJobs')).toEqual({ requestId });
+    auth.entered(completed, ['ADMIN']);
+    auth.interrupt(401);
+    login({ ...admin, accountId: 3 });
+    expect(auth.destination()).toBe('/approvals');
+    expect(auth.taskState('adminJobs')).toBeUndefined();
+  });
+
   it('discards private roster context when the same account changes scope', () => {
     login({ ...account, role: 'ADMIN' });
-    for (const task of ['directory', 'staffHistory', 'transfer', 'balance'] as const) {
+    for (const task of ['directory', 'staffHistory', 'transfer', 'balance', 'adminJobs'] as const) {
       auth.rememberTask(task, 2, { search: 'private' }, false);
       expect(auth.taskState(task)).toEqual({ search: 'private' });
     }
@@ -289,9 +317,11 @@ describe('AuthService and authenticated requests', () => {
     expect(auth.taskState('staffHistory')).toBeUndefined();
     expect(auth.taskState('transfer')).toBeUndefined();
     expect(auth.taskState('balance')).toBeUndefined();
+    expect(auth.taskState('adminJobs')).toBeUndefined();
     login({ ...account, role: 'ADMIN' });
     expect(auth.taskState('transfer')).toBeUndefined();
     expect(auth.taskState('balance')).toBeUndefined();
+    expect(auth.taskState('adminJobs')).toBeUndefined();
   });
 
   it('warns about edits, rejects stale writers and forgets revoked work', () => {

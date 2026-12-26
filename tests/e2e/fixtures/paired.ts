@@ -7,7 +7,15 @@ export { expect };
 export const API_URL = 'http://localhost:8080/api';
 
 async function socket(
-  command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'drain' | 'mail' | 'facts'
+  command:
+    | 'ready'
+    | 'reset'
+    | 'restart'
+    | 'advance-hour'
+    | 'mixed-mail'
+    | 'drain'
+    | 'mail'
+    | 'facts'
 ) {
   const dir = process.env['DPM_PAIR'];
   if (!dir) throw new Error('Start the isolated backend and set DPM_PAIR to its worktree.');
@@ -27,9 +35,11 @@ export async function facts(): Promise<{ events: number; effects: number; accept
   return socket('facts');
 }
 
-export async function control(command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'drain') {
+export async function control(
+  command: 'ready' | 'reset' | 'restart' | 'advance-hour' | 'mixed-mail' | 'drain'
+) {
   const state = await socket(command);
-  expect(state).toMatchObject({ schema: 5, fixture: 5 });
+  expect(state).toMatchObject({ schema: 6, fixture: 6 });
   return state;
 }
 

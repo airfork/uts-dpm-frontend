@@ -155,15 +155,13 @@
         <p role="alert" class="error">{{ accessError() }}</p>
       }
       <div class="group">
-        <button
-          type="button"
+        <a
           class="action outline"
-          aria-haspopup="dialog"
-          (click)="sendEmailClick()"
+          routerLink="/users/point-balances"
+          [queryParams]="{ email: personId() }"
+          >Email balance</a
         >
-          Send Points Email
-        </button>
-        <span class="muted">Email the user their current balance.</span>
+        <span class="muted">Review the recipient before sending the current balance.</span>
       </div>
       <div class="group">
         <a class="action outline" [routerLink]="['/users', personId(), 'reassign']"
@@ -173,25 +171,15 @@
       </div>
       @if (!viewingSelf()) {
         <div class="group">
-          <button
-            type="button"
+          <a
             class="action danger"
-            aria-haspopup="dialog"
-            [disabled]="!canDelete()"
+            routerLink="/users/point-balances"
+            [queryParams]="{ delete: personId() }"
             aria-describedby="delete-guidance"
-            (click)="deleteUserClick()"
+            >Delete account</a
           >
-            Delete User
-          </button>
           <span class="muted" id="delete-guidance">
-            @if (!canDelete()) {
-              Reassign all {{ user.reportCount }} assigned account{{
-                user.reportCount === 1 ? '' : 's'
-              }}
-              before deleting this user.
-            } @else {
-              Permanently remove this user.
-            }
+            Review what will be deleted and choose a new manager for any remaining reports.
           </span>
         </div>
       }
@@ -199,12 +187,11 @@
 
     <app-confirm-box
       [message]="modalMessage()"
-      [outputKey]="outputKey()"
-      [title]="outputKey() === 'access' ? accessLabel() + '?' : 'Are you sure?'"
-      [confirmText]="outputKey() === 'access' ? 'Queue email' : 'Confirm'"
+      [title]="accessLabel() + '?'"
+      confirmText="Queue email"
       [isOpen]="confirmModalOpen()"
       (isOpenChange)="closeConfirmation()"
-      (confirmed)="handleConfirmEvent($event)"
+      (confirmed)="queueAccessEmail()"
     />
   } @else {
     <p role="status">Checking account…</p>

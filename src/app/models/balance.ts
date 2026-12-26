@@ -31,7 +31,8 @@ export interface BalanceReceipt {
 export interface BalanceChange {
   requestId: string;
   actorId: number;
-  kind: BalanceKind;
+  kind: BalanceKind | 'RESET';
+  hidden?: number;
   occurredAt: string;
   before: number;
   delta: number;

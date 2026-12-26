@@ -115,19 +115,16 @@ describe('Users and My Drivers directory', () => {
     fixture.detectChanges();
   }
 
-  for (const tab of ['Create', 'Actions']) {
-    it('withdraws ' + tab + ' when a resumed admin gets a manager roster with HTTP 200', () => {
-      mount();
-      button(tab).click();
-      if (tab === 'Create') refresh();
-      fixture.detectChanges();
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-      reply(managerProjection(people));
-      expect(interrupt).toHaveBeenCalledOnceWith(403);
-      expect(root.querySelector('main')).toBeNull();
-      expect(saved).toBeNull();
-    });
-  }
+  it('withdraws Create and Point balances when a resumed admin gets a manager roster with HTTP 200', () => {
+    mount();
+    button('Create').click();
+    refresh();
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    reply(managerProjection(people));
+    expect(interrupt).toHaveBeenCalledOnceWith(403);
+    expect(root.querySelector('main')).toBeNull();
+    expect(saved).toBeNull();
+  });
 
   for (const [description, data] of [
     ['empty', []],
@@ -168,7 +165,7 @@ describe('Users and My Drivers directory', () => {
     expect(
       root.querySelector('app-user-form,app-confirm-box,#roleFilter,#managerFilter')
     ).toBeNull();
-    expect(button('Actions')).toBeUndefined();
+    expect(root.querySelector('a[href="/users/point-balances"]')).toBeNull();
   });
 
   it('rechecks scope on search, drops superseded responses and never navigates with search text', () => {
@@ -293,23 +290,18 @@ describe('Users and My Drivers directory', () => {
     expect(root.querySelector('a[href="/"]')).not.toBeNull();
   });
 
-  it('runs only the requested action after confirmation and blocks duplicate requests', () => {
+  it('links to bulk jobs without passing directory filters or exposing direct operations', () => {
     mount();
-    button('Actions').click();
-    fixture.detectChanges();
-    button('Reset Points Balance').click();
-    fixture.detectChanges();
-    button('Confirm').click();
-    fixture.detectChanges();
-    expect(button('Send Points Email').disabled).toBeTrue();
-    const request = http.expectOne(environment.baseUrl + '/users/points/reset');
-    expect(request.request.method).toBe('PATCH');
-    request.flush(null);
-    fixture.detectChanges();
-    expect(button('Send Points Email').disabled).toBeFalse();
+    search('Taylor');
+    refresh();
+    expect(root.querySelector('a[href="/users/point-balances"]')?.textContent?.trim()).toBe(
+      'Point balances'
+    );
+    expect(button('Actions')).toBeUndefined();
+    expect(root.querySelector('app-confirm-box')).toBeNull();
   });
 
-  it('gives creation eligible IDs only and keeps existing actions behind confirmation', () => {
+  it('gives creation eligible IDs only', () => {
     mount();
     button('Create').click();
     refresh();
@@ -317,13 +309,5 @@ describe('Users and My Drivers directory', () => {
     expect(form.componentInstance.managerOptions).toEqual([
       { id: 1, label: 'Taylor Hill', detail: 'Team 1' },
     ]);
-    button('Actions').click();
-    fixture.detectChanges();
-    button('Send Points Email').click();
-    fixture.detectChanges();
-    expect(root.querySelector('dialog')?.textContent).toContain('all users');
-    button('Cancel').click();
-    fixture.detectChanges();
-    expect(root.querySelector('dialog[open]')).toBeNull();
   });
 });

@@ -9,4 +9,6 @@ Admin profiles retain `?tab=info`, `?tab=detail-actions` and `?tab=dpms`. A `dpm
 | `user-detail.component.css`     | Layout and keyboard tab styling                                                    |
 | `user-detail.component.spec.ts` | HTTP and interaction tests for account changes, revisions, access loss and history |
 
-Use `/users/:managerId/reassign?only=:id` for a single reassignment and `/users/:id/reassign` to reassign reports, end review rights or recover a transfer. The server count includes self-assignment. Keep deletion disabled while any report remains.
+Use `/users/:managerId/reassign?only=:id` for a single reassignment and `/users/:id/reassign` to reassign reports, end review rights or recover a transfer. The server count includes self-assignment.
+
+On Actions, link to `/users/point-balances?email=:id` or `/users/point-balances?delete=:id`. Omit deletion for the signed-in admin. Even with reports, the job page reviews deletion and transfers any surviving reports in the same operation. The profile confirmation dialog is only for account access links.

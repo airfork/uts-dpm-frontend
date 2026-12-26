@@ -1,0 +1,571 @@
+@if (authorized()) {
+  <main class="m3-workflow stack numbers">
+    <header class="group between">
+      <h1>{{ profile()?.kind === 'DELETE' ? 'Delete account' : 'Point balances' }}</h1>
+      @if (selected() || invalid()) {
+        <button type="button" class="action" (click)="back()">All jobs</button>
+      } @else if (profile(); as action) {
+        <a class="action" [routerLink]="['/users', action.targetId]">Back to profile</a>
+      } @else {
+        <a class="action" routerLink="/users">Back to Users</a>
+      }
+    </header>
+    @if (invalid() || error()) {
+      <div class="notice" role="alert" tabindex="-1">{{ invalid() || error() }}</div>
+    }
+    @if (failed()) {
+      <div class="notice" role="alert" tabindex="-1">
+        Couldn’t check recent jobs or account details.
+        <button type="button" class="action outline" (click)="load()">Retry</button>
+      </div>
+    } @else if (job(); as item) {
+      @let input = item.input;
+      @let kind = input.kind;
+      @let title = titles[kind];
+      @let applied = item.status === 'APPLIED';
+      @let saved = item.status === 'REGISTERED';
+      <section class="stack" aria-labelledby="job-title">
+        <div>
+          <h2 id="job-title" tabindex="-1" aria-live="polite">
+            @if (applied) {
+              {{ title.complete }}
+            } @else if (saved) {
+              {{ reviewing() ? 'Review' : 'Saved review' }} · {{ title.review }}
+            } @else if (item.reason === 'CANCELED') {
+              Job canceled
+            } @else {
+              Job not applied
+            }
+          </h2>
+          <p class="muted">
+            Reference {{ item.requestId }} · {{ dateLabel(item.resolvedAt || item.createdAt) }}
+          </p>
+        </div>
+        @if (!saved) {
+          <p>
+            <strong>{{ description(input) }}</strong>
+          </p>
+        }
+        @if (item.status === 'REJECTED') {
+          @switch (item.reason) {
+            @case ('STALE') {
+              <p role="alert">
+                The accounts or records changed. No changes were made. Close this receipt and review
+                the latest details.
+              </p>
+            }
+            @case ('NO_CHANGE') {
+              <p>
+                {{
+                  kind === 'EMAIL'
+                    ? 'No eligible recipients. No email was queued.'
+                    : 'All eligible balances are zero and there are no approved records to hide.'
+                }}
+              </p>
+            }
+          }
+        } @else if (item.impact; as impact) {
+          @if (impact.target; as person) {
+            <p>
+              <strong>{{ account(person.id, person.name) }}</strong
+              ><br />{{ person.email }} · {{ person.points | signedPoints }}
+            </p>
+          }
+          @switch (kind) {
+            @case ('RESET') {
+              <dl class="impact">
+                <div>
+                  <dt>Eligible accounts</dt>
+                  <dd>{{ impact.total }}</dd>
+                </div>
+                <div>
+                  <dt>Balances {{ applied ? 'changed' : 'to change' }}</dt>
+                  <dd>{{ impact.changed }}</dd>
+                </div>
+                <div>
+                  <dt>Already at zero</dt>
+                  <dd>{{ impact.zero }}</dd>
+                </div>
+                <div>
+                  <dt>{{ applied ? 'Approvals hidden' : 'Approvals to hide' }} · all dates</dt>
+                  <dd>{{ impact.hidden }}</dd>
+                </div>
+                <div>
+                  <dt>{{ applied ? 'Removed from' : 'Leaving' }} 6-month lists</dt>
+                  <dd>{{ impact.recent }}</dd>
+                </div>
+                <div>
+                  <dt>Still pending</dt>
+                  <dd>{{ impact.pending }}</dd>
+                </div>
+              </dl>
+              <p>
+                Hidden approvals stay in staff history. Pending DPMs stay open. Later approvals
+                affect the new balance. No email.
+              </p>
+            }
+            @case ('DELETE') {
+              <dl class="impact">
+                <div>
+                  <dt>Recipient DPMs {{ applied ? 'deleted' : 'to delete' }}</dt>
+                  <dd>{{ impact.deleted }}</dd>
+                </div>
+                <div>
+                  <dt>Submissions kept for others</dt>
+                  <dd>{{ impact.surviving }}</dd>
+                </div>
+                <div>
+                  <dt>Reports {{ applied ? 'transferred' : 'to transfer' }}</dt>
+                  <dd>{{ impact.total }}</dd>
+                </div>
+                <div>
+                  <dt>Pending for those reports</dt>
+                  <dd>{{ impact.pending }}</dd>
+                </div>
+              </dl>
+              <div>
+                @if (input.replacementId) {
+                  <p>
+                    Replacement manager
+                    <strong>{{ account(input.replacementId, impact.replacement?.name) }}</strong>
+                  </p>
+                }
+                <p>
+                  Submissions for other people keep their original author and reference. Their
+                  balances stay the same.
+                </p>
+              </div>
+            }
+            @case ('EMAIL') {
+              @if (saved) {
+                <p>
+                  Each person gets a separate message with their balance, including zero, and the
+                  time it was recorded.
+                </p>
+              } @else {
+                <div class="flow">
+                  <p>
+                    Queued for {{ impact.total }}
+                    {{ impact.total === 1 ? 'recipient' : 'recipients' }}. Acceptance by the mail
+                    service does not confirm delivery.
+                  </p>
+                  <dl class="impact mail" aria-live="polite" aria-atomic="true">
+                    @for (state of progress(); track state.name) {
+                      <div>
+                        <dt>{{ state.name }}</dt>
+                        <dd>{{ state.count }}</dd>
+                      </div>
+                    }
+                  </dl>
+                  <p class="muted">
+                    Only confirmed failures can be retried. Unconfirmed messages may already have
+                    been sent. Held messages need an account or address check.
+                  </p>
+                  <div class="group between">
+                    <h3>Recipients</h3>
+                    <button
+                      type="button"
+                      class="action outline"
+                      [disabled]="!!busy()"
+                      (click)="check(item)"
+                    >
+                      Check status
+                    </button>
+                  </div>
+                  <div>
+                    @for (message of item.messages; track message.reference) {
+                      <div class="line group between">
+                        <div>
+                          <strong
+                            >Account #{{ message.recipientId }} ·
+                            {{ statuses[message.status] }}</strong
+                          >
+                          · Attempt {{ message.attempt }}
+                          <p class="muted">Reference {{ message.reference }}</p>
+                        </div>
+                        @if (message.status === 'FAILED') {
+                          <button
+                            type="button"
+                            class="action outline"
+                            [disabled]="!!busy()"
+                            (click)="$event.detail < 2 && retry(item, message)"
+                          >
+                            Retry for account #{{ message.recipientId }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            }
+          }
+          @if (saved && impact.rows.length && input.audience !== 'INDIVIDUAL') {
+            <div class="flow">
+              <div class="group between">
+                <h3 id="impact-title">
+                  {{
+                    kind === 'RESET'
+                      ? 'Part-time accounts'
+                      : kind === 'DELETE'
+                        ? 'Assigned accounts'
+                        : audiences[input.audience!]
+                  }}
+                </h3>
+                <span class="muted" role="status"
+                  >{{ visible().length }} of {{ impact.total }} shown</span
+                >
+              </div>
+              @if (kind === 'RESET') {
+                <div class="field">
+                  <label for="search">Search accounts</label>
+                  <input
+                    id="search"
+                    type="search"
+                    class="control"
+                    placeholder="Name or account number"
+                    #filter
+                    [value]="search()"
+                    (input)="search.set(filter.value)"
+                    aria-describedby="search-help"
+                  />
+                  <p id="search-help" class="muted">
+                    Search only changes this list. The reset always includes every eligible account.
+                  </p>
+                </div>
+              }
+              <div class="results" role="region" aria-labelledby="impact-title" tabindex="0">
+                @for (row of visible(); track row.id) {
+                  <div class="line group between">
+                    <div>
+                      <strong>{{ account(row.id, row.name) }}</strong>
+                      @if (kind === 'RESET') {
+                        <p class="muted">
+                          {{ row.hidden }} to hide · {{ row.recent }} in last 6 months ·
+                          {{ row.pending }} pending
+                        </p>
+                      }
+                    </div>
+                    @if (kind === 'DELETE') {
+                      <span>{{ row.pending }} pending</span>
+                    } @else {
+                      <span>{{ row.points | signedPoints }}</span>
+                    }
+                  </div>
+                } @empty {
+                  <p>
+                    No matching accounts.
+                    <button type="button" class="action" (click)="search.set('')">
+                      Clear search
+                    </button>
+                  </p>
+                }
+              </div>
+            </div>
+          }
+          @if (saved && reviewing()) {
+            <div class="challenge flow">
+              @switch (kind) {
+                @case ('RESET') {
+                  <p>
+                    <strong
+                      >All part-time users · {{ impact.total }} eligible
+                      {{ impact.total === 1 ? 'account' : 'accounts' }}</strong
+                    >
+                  </p>
+                  <p>
+                    Set every balance to 0 pts and hide {{ impact.hidden }} approved DPMs across all
+                    dates.
+                  </p>
+                }
+                @case ('DELETE') {
+                  <p>
+                    <strong
+                      >Permanently delete
+                      {{ account(input.targetId!, impact.target?.name) }}</strong
+                    >
+                  </p>
+                  <p>
+                    Remove access, active links and {{ impact.deleted }} DPMs. This cannot be
+                    undone.
+                  </p>
+                }
+                @case ('EMAIL') {
+                  <p>
+                    <strong
+                      >{{ impact.target?.name || audiences[input.audience!] }} · {{ impact.total }}
+                      {{ impact.total === 1 ? 'recipient' : 'recipients' }}</strong
+                    >
+                  </p>
+                }
+              }
+              @if (kind !== 'EMAIL') {
+                <div class="field">
+                  <label for="confirmation"
+                    >Type {{ kind === 'RESET' ? 'RESET' : impact.target?.email }} to confirm</label
+                  >
+                  <input
+                    class="control"
+                    type="text"
+                    id="confirmation"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    #typed
+                    [value]="confirmation()"
+                    (input)="confirmation.set(typed.value); mismatch.set(false)"
+                    [attr.aria-invalid]="mismatch()"
+                    aria-describedby="confirm-error"
+                  />
+                  <p id="confirm-error" role="alert" class="error">
+                    @if (mismatch()) {
+                      Enter the text exactly as shown.
+                    }
+                  </p>
+                </div>
+              }
+            </div>
+          }
+        }
+        <div class="group between">
+          @if (saved) {
+            <button type="button" class="action" [disabled]="!!busy()" (click)="cancel(item)">
+              Cancel
+            </button>
+            @if (reviewing()) {
+              <button
+                type="button"
+                class="action"
+                [class.primary]="kind === 'EMAIL'"
+                [class.danger]="kind !== 'EMAIL'"
+                [disabled]="!!busy()"
+                (click)="$event.detail < 2 && execute(item)"
+              >
+                {{ title.confirm }}
+              </button>
+            } @else {
+              <button type="button" class="action outline" (click)="review(item)">
+                Review again
+              </button>
+            }
+          } @else {
+            <button
+              type="button"
+              class="action primary"
+              [disabled]="!!busy()"
+              (click)="$event.detail < 2 && done(item)"
+            >
+              Done
+            </button>
+          }
+        </div>
+      </section>
+    } @else if (selected(); as ref) {
+      <section class="flow">
+        @if (!busy()) {
+          <h2 id="job-title" tabindex="-1">
+            {{ missing() && !ref.input ? 'Job unavailable' : 'Job unconfirmed' }}
+          </h2>
+        }
+        @if (ref.input) {
+          <strong>{{ description(ref.input) }}</strong>
+        }
+        <p class="muted">Reference {{ ref.requestId }}</p>
+        @if (!busy()) {
+          <p role="alert">
+            Check status before trying again. If the result is still unclear, give this reference to
+            a UTS administrator.
+          </p>
+          <div class="group">
+            <button type="button" class="action primary" (click)="check(ref)">Check status</button>
+            @if (missing() && ref.registration) {
+              <button type="button" class="action outline" (click)="retryRegistration(ref)">
+                Retry registration
+              </button>
+            }
+          </div>
+        }
+      </section>
+    } @else if (ready()) {
+      @if (profile(); as action) {
+        @if (target(); as person) {
+          @let deleting = action.kind === 'DELETE';
+          <section class="flow">
+            <h2>{{ account(person.id, label(person)) }}</h2>
+            <p>{{ person.email }}</p>
+            @if (existing(action); as existingJob) {
+              <a
+                class="action outline"
+                routerLink="/users/point-balances"
+                [queryParams]="{ job: existingJob.requestId }"
+                >Open existing job</a
+              >
+            } @else if (!person.email?.trim()) {
+              <p role="alert">Add an email address to this profile before continuing.</p>
+            } @else if (deleting) {
+              @if (reports().length) {
+                <p>
+                  Transfer all {{ reports().length }} assigned
+                  {{ reports().length === 1 ? 'account' : 'accounts' }} when deleting this account.
+                </p>
+                <div class="field">
+                  <label for="manager">Replacement manager</label>
+                  <select
+                    id="manager"
+                    class="control"
+                    #manager
+                    (change)="chooseReplacement(manager.value)"
+                  >
+                    <option value="">Choose a manager</option>
+                    @for (candidate of candidates(); track candidate.id) {
+                      <option [value]="candidate.id" [selected]="replacement() === candidate.id">
+                        {{ account(candidate.id, label(candidate)) }}
+                      </option>
+                    }
+                  </select>
+                  @if (restored()) {
+                    <p class="muted" role="status">
+                      Restored your replacement manager. Check this choice before review.
+                    </p>
+                  }
+                  @if (!candidates().length) {
+                    <p role="alert">No eligible replacement. Assign a manager before continuing.</p>
+                  }
+                </div>
+              }
+              <button
+                type="button"
+                class="action outline"
+                id="review-DELETE"
+                [disabled]="!!reports().length && !replacement()"
+                (click)="register(action)"
+              >
+                Review deletion
+              </button>
+            } @else {
+              <p>Email this person their current point balance, including zero.</p>
+              <button
+                type="button"
+                class="action primary"
+                id="review-EMAIL"
+                (click)="register(action)"
+              >
+                Review email
+              </button>
+            }
+          </section>
+        } @else {
+          <p role="alert">This account is unavailable.</p>
+        }
+      } @else {
+        <p>Filters in Users don’t affect these actions. Review the full list before confirming.</p>
+        <div class="choices">
+          <section class="flow">
+            <h2>Email balances</h2>
+            <p>Send each person their own balance, including zero.</p>
+            <div class="field">
+              <label for="audience">Audience</label>
+              <select
+                id="audience"
+                class="control"
+                #scope
+                [value]="audience()"
+                (change)="chooseAudience(scope.value)"
+              >
+                <option value="ALL">All users</option>
+                <option value="PART_TIME">Part-time users</option>
+                <option value="FULL_TIME">Full-time users</option>
+              </select>
+            </div>
+            @if (existing(email()); as prior) {
+              <a
+                class="action outline"
+                routerLink="/users/point-balances"
+                [queryParams]="{ job: prior.requestId }"
+                >Open existing email job</a
+              >
+            } @else {
+              <button
+                type="button"
+                class="action primary"
+                id="review-EMAIL"
+                (click)="register(email())"
+              >
+                Review email
+              </button>
+            }
+          </section>
+          <section class="flow">
+            <h2>Reset part-time balances</h2>
+            <p>
+              Set every part-time balance to zero and hide approved DPMs from personal history
+              across all dates.
+            </p>
+            <p class="muted">Pending DPMs stay open. No email is sent.</p>
+            @if (existing(reset); as prior) {
+              <a
+                class="action outline"
+                routerLink="/users/point-balances"
+                [queryParams]="{ job: prior.requestId }"
+                >Open existing reset job</a
+              >
+            } @else {
+              <button
+                type="button"
+                class="action outline"
+                id="review-RESET"
+                (click)="register(reset)"
+              >
+                Review reset
+              </button>
+            }
+          </section>
+        </div>
+      }
+      <section>
+        <h2 id="recent" tabindex="-1">Recent jobs</h2>
+        <p class="muted">Open a job to review it or check its status.</p>
+        @for (prior of unknown(); track prior.requestId) {
+          <a
+            class="line link"
+            routerLink="/users/point-balances"
+            [queryParams]="{ job: prior.requestId }"
+          >
+            <strong>{{ description(prior.input) }} · Unconfirmed</strong><br />Reference
+            {{ prior.requestId }}
+          </a>
+        }
+        @for (prior of jobs(); track prior.requestId) {
+          <a
+            class="line link"
+            routerLink="/users/point-balances"
+            [queryParams]="{ job: prior.requestId }"
+          >
+            <span class="group between">
+              <strong>{{ description(prior.input) }}</strong>
+              <span>{{
+                prior.status === 'REGISTERED'
+                  ? 'Awaiting review'
+                  : prior.status === 'APPLIED'
+                    ? titles[prior.input.kind].complete
+                    : prior.reason === 'CANCELED'
+                      ? 'Canceled'
+                      : 'Not applied'
+              }}</span>
+            </span>
+            <span class="muted"
+              >{{ dateLabel(prior.createdAt) }} · Reference {{ prior.requestId }}</span
+            >
+          </a>
+        } @empty {
+          @if (!unknown().length) {
+            <p class="line">No recent jobs.</p>
+          }
+        }
+      </section>
+    }
+    @if (busy()) {
+      <p role="status">{{ busy() }}</p>
+    }
+  </main>
+}

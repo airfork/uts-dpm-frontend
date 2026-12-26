@@ -6,14 +6,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { GenerateTitle } from '../../shared/title-helper';
 import { Title } from '@angular/platform-browser';
-import { NotificationService } from '../../services/notification.service';
 import { UserService } from '../../services/user.service';
 import { DetailTab } from '../shared/tab.types';
-import {
-  DETAIL_DELETE_MESSAGE,
-  DETAIL_EMAIL_MESSAGE,
-  DetailOutputKey,
-} from '../shared/confirm-box-info';
 import { AuthService } from '../../services/auth.service';
 import { BalanceComponent } from '../balance/balance.component';
 import { StaffHistoryComponent } from '../staff-history/staff-history.component';
@@ -48,7 +42,6 @@ export class UserDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private userService = inject(UserService);
   private titleService = inject(Title);
-  private notificationService = inject(NotificationService);
   private authService = inject(AuthService);
 
   private readonly owner = this.authService.userData.accountId;
@@ -63,7 +56,6 @@ export class UserDetailComponent implements OnInit {
   readonly user = signal<GetUserDetailDto | null>(null);
   readonly unavailable = signal(false);
   readonly reviewer = computed(() => isReviewer(this.user()?.role ?? ''));
-  readonly canDelete = computed(() => !this.viewingSelf() && this.user()?.reportCount === 0);
   readonly activeTabName = signal<DetailTab>('info');
   readonly balanceContext = signal('');
   readonly historyVersion = signal(0);
@@ -77,7 +69,6 @@ export class UserDetailComponent implements OnInit {
 
   confirmModalOpen = signal(false);
   modalMessage = signal('');
-  outputKey = signal<DetailOutputKey>('email');
 
   readonly accessLabel = computed(() =>
     (this.accessTarget()?.kind ?? this.user()?.accessKind) === 'SETUP'
@@ -222,38 +213,6 @@ export class UserDetailComponent implements OnInit {
     this.activateTab(this.tabs[next].key);
   }
 
-  handleConfirmEvent($event: string) {
-    if (!this.confirmModalOpen() || this.outputKey() !== $event) return;
-    switch ($event as DetailOutputKey) {
-      case 'delete':
-        this.deleteUser();
-        break;
-      case 'email':
-        this.sendPointsBalanceEmail();
-        break;
-      case 'access':
-        this.queueAccessEmail();
-        break;
-      default:
-        console.warn('Unknown user detail output key: ' + $event);
-    }
-  }
-
-  deleteUserClick() {
-    this.cancelReview.next();
-    if (!this.canDelete()) return;
-    this.modalMessage.set(DETAIL_DELETE_MESSAGE);
-    this.outputKey.set('delete');
-    this.confirmModalOpen.set(true);
-  }
-
-  sendEmailClick() {
-    this.cancelReview.next();
-    this.modalMessage.set(DETAIL_EMAIL_MESSAGE);
-    this.outputKey.set('email');
-    this.confirmModalOpen.set(true);
-  }
-
   closeConfirmation() {
     this.cancelReview.next();
     this.confirmModalOpen.set(false);
@@ -284,7 +243,6 @@ export class UserDetailComponent implements OnInit {
         ? 'The optional setup link expires in seven days.'
         : 'The reset link expires in one hour. The current password works until a new one is saved.';
     this.modalMessage.set(`Email ${user.firstname} ${user.lastname} at ${email}? ${explanation}`);
-    this.outputKey.set('access');
     this.confirmModalOpen.set(true);
   }
 
@@ -299,36 +257,7 @@ export class UserDetailComponent implements OnInit {
     });
   }
 
-  private deleteUser() {
-    if (!this.canDelete()) return;
-    this.userService
-      .deleteUser(this.userId())
-      .pipe(first(), takeUntil(this.accountChanged), takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () =>
-          void this.router
-            .navigate(['/users'])
-            .then(() => this.notificationService.showSuccess('User has been deleted')),
-        error: (error: HttpErrorResponse) => {
-          if ([401, 403, 404].includes(error.status)) this.clearProfile();
-          else if (error.status === 409) this.loadProfile('edited');
-        },
-      });
-  }
-
-  private sendPointsBalanceEmail() {
-    this.userService
-      .sendPointsBalance(this.userId())
-      .pipe(first(), takeUntil(this.accountChanged), takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => this.notificationService.showSuccess('Email sent'),
-        error: (error: HttpErrorResponse) => {
-          if ([401, 403, 404].includes(error.status)) this.clearProfile();
-        },
-      });
-  }
-
-  private queueAccessEmail() {
+  protected queueAccessEmail() {
     const target = this.accessTarget();
     if (!target || target.id !== this.userId() || this.accessBusy()) return;
     this.accessTarget.set(undefined);

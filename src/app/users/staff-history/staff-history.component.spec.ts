@@ -206,6 +206,19 @@ describe('Staff DPM history', () => {
     expect(root.textContent).not.toContain('Reverse approval');
   });
 
+  it('explains a recorded reset and preserves the historical author reference', () => {
+    mount({ dpm: '42' });
+    const hidden = {
+      ...row,
+      status: 'Hidden',
+      authorId: 5,
+      reset: { actorId: 1, occurredAt: '2026-12-25T17:00:00Z' },
+    };
+    answer([hidden]);
+    expect(root.textContent).toContain('Part-time balance reset');
+    expect(root.textContent).toContain('Sam Lee · Account #5');
+  });
+
   it('labels conversion without attributing a legacy closure to an admin', () => {
     mount({ dpm: '42' });
     answer([

@@ -13,7 +13,14 @@ import UserData, { Session } from '../models/user-data';
 
 const BASE_URL = environment.baseUrl + '/auth';
 
-type Task = 'entry' | 'review' | 'directory' | 'staffHistory' | 'transfer' | 'balance';
+type Task =
+  | 'entry'
+  | 'review'
+  | 'directory'
+  | 'staffHistory'
+  | 'transfer'
+  | 'balance'
+  | 'adminJobs';
 
 export interface DpmDraft {
   recipientId?: number | null;
